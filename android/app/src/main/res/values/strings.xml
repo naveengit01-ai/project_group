@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DWJD</string>
+    <string name="title_activity_main">DWJD</string>
+    <string name="package_name">online.dwjd.app</string>
+    <string name="custom_url_scheme">online.dwjd.app</string>
+</resources>
