@@ -1,0 +1,574 @@
+# DWJD — Don't Waste, Just Donate
+
+**Project documentation**
+
+DWJD is a food and essentials donation platform. People with surplus food, clothes or other items post a donation; a nearby volunteer rider collects it (confirmed with a one-time code) and delivers it to an orphanage, old-age home or care home, with GPS- and photo-verified proof. Donors can also give money for an occasion (birthday, anniversary, memorial…) and have a greeting sent to someone on the day.
+
+| | |
+|---|---|
+| **Live site** | https://www.dwjd.online |
+| **Admin portal** | https://dwjd-org.vercel.app |
+| **API** | https://back-end-project-group.onrender.com |
+| **Android app** | Capacitor build of the user site (`online.dwjd.app`) |
+| **Author** | Naveen Kola — Founder & Full-Stack Developer |
+
+---
+
+## Contents
+
+1. [How it works](#1-how-it-works)
+2. [Architecture](#2-architecture)
+3. [Tech stack](#3-tech-stack)
+4. [Repositories and folder layout](#4-repositories-and-folder-layout)
+5. [Users and roles](#5-users-and-roles)
+6. [Feature walkthrough](#6-feature-walkthrough)
+7. [Donation lifecycle](#7-donation-lifecycle)
+8. [Delivery verification](#8-delivery-verification)
+9. [Real-time tracking](#9-real-time-tracking)
+10. [Data model](#10-data-model)
+11. [API reference](#11-api-reference)
+12. [Security](#12-security)
+13. [Background jobs](#13-background-jobs)
+14. [Configuration (environment variables)](#14-configuration-environment-variables)
+15. [Running locally](#15-running-locally)
+16. [Deployment](#16-deployment)
+17. [Android app](#17-android-app)
+18. [Troubleshooting](#18-troubleshooting)
+
+---
+
+## 1. How it works
+
+```mermaid
+sequenceDiagram
+    actor Donor
+    participant App as DWJD app
+    participant API
+    actor Rider
+    participant Home as Orphanage / care home
+
+    Donor->>App: Post donation (items, pickup address, optional chosen home)
+    App->>API: POST /donate
+    API-->>Donor: Pickup code (OTP) by email + in app
+    API-->>Rider: "New pickup" (live, to riders nearby)
+    Rider->>API: Accept pickup
+    API-->>Donor: Rider name, phone, live location
+    Rider->>Donor: Arrives, asks for the code
+    Rider->>API: Verify code → items collected
+    Note over API: Donor's chosen home becomes the destination,<br/>or the rider picks the nearest one
+    Rider->>Home: Delivers
+    Rider->>API: Hand-over photo + GPS
+    API->>API: GPS + photo checks (AI)
+    API-->>Donor: Delivered, with photo proof
+```
+
+**Why donors trust it**
+
+- The home page shows how many riders are online within 10 km and how far the nearest one is, so donors know someone will collect.
+- Pickup is confirmed with a one-time code only the donor has.
+- Donors can track the rider live, and can choose exactly which orphanage or home receives their donation.
+- Delivery is proven with a photo taken at the destination, checked against GPS and by an AI model.
+
+---
+
+## 2. Architecture
+
+```mermaid
+flowchart LR
+    subgraph Clients
+        U[User site<br/>React · Vercel<br/>dwjd.online]
+        A[Android app<br/>Capacitor WebView]
+        G[Admin portal<br/>React · Vercel]
+    end
+
+    subgraph Render
+        API[Node.js / Express API<br/>+ Socket.IO + cron jobs]
+    end
+
+    DB[(MongoDB Atlas)]
+    GD[Google Drive<br/>photos & media]
+    BR[Brevo<br/>email]
+    RZ[Razorpay<br/>payments]
+    GQ[Groq<br/>LLM + vision]
+    OSM[OpenStreetMap<br/>Overpass · Nominatim · OSRM]
+
+    U -- REST + WebSocket --> API
+    A -- REST + WebSocket --> API
+    G -- REST + WebSocket --> API
+    API --> DB
+    API --> GD
+    API --> BR
+    API --> RZ
+    RZ -- webhooks --> API
+    API --> GQ
+    API --> OSM
+    U -. place search from browser .-> OSM
+```
+
+- **One API** serves the donor/rider site, the Android app and the admin portal. All three authenticate with JWTs.
+- **Socket.IO** runs on the same server for live rider tracking and instant "new pickup" notifications.
+- **Cron jobs** run in the same process (promotion media cleanup, scheduled greeting emails).
+- Care-home search runs **in the browser first** (free map servers often block cloud IPs) and falls back to the API's `/nearby/facilities`.
+
+---
+
+## 3. Tech stack
+
+| Layer | Technology |
+|---|---|
+| User site | React 19, Vite 7, Tailwind CSS 3, Framer Motion, React Router 7, Leaflet, lucide-react, socket.io-client |
+| Admin portal | React 19, Vite 8, Tailwind CSS 4, Framer Motion, Leaflet, socket.io-client |
+| Mobile | Capacitor 8 (Android) wrapping the user site |
+| API | Node.js, Express 4, Mongoose 9, Socket.IO, node-cron |
+| Auth & security | JWT (HS256), bcrypt, helmet, CORS allow-list, express-rate-limit, Google OAuth 2.0 |
+| Database | MongoDB Atlas |
+| Files | Google Drive API (via OAuth refresh token), multer (memory storage) |
+| Email | Brevo transactional API |
+| Payments | Razorpay (orders, payment links, UPI QR, webhooks, refunds) |
+| AI | Groq — chat assistant (streaming) and vision model for delivery-photo checks |
+| Maps | OpenStreetMap tiles, Overpass (places), Nominatim (geocoding), OSRM (road routes) |
+| Hosting | Vercel (both frontends), Render (API) |
+
+A small optional **Python FastAPI service** (`LLM_MODEL/`) also exists. The live chat goes through the Node API (`/ai/chat`), which reads `LLM_MODEL/knowledge.txt` as its knowledge base.
+
+---
+
+## 4. Repositories and folder layout
+
+| Repo | Contents |
+|---|---|
+| `project_group` | User site (donors and riders) + Android project |
+| `back-end-project-group` | API, Socket.IO, jobs, Python LLM service |
+| `Admin_ORG` (local folder `DWJD-ORGANIZATION`) | Admin / GM portal |
+
+### Backend (`back-end-project-group`)
+
+```
+Mongod.js                 entry point (kept for old deploy commands) → src/server.js
+src/
+  server.js               HTTP server, Socket.IO, cron jobs, graceful shutdown
+  app.js                  Express app: helmet, CORS, JSON, input sanitising, rate limit, routers
+  config/                 env config + validation, MongoDB, Google client, Razorpay (test-mode guard)
+  middleware/             auth (users, admins, roles), security, uploads (signature checks), errors
+  models/                 Mongoose schemas (User, Admin, Donation, OccasionDonation, Advertisement, BecomeRider, OAuthLoginCode)
+  routes/                 one router per area (auth, profile, donation, rider, admin, nearby, ai, …)
+  services/               email templates, Drive, tokens, serializers, tracking, delivery verification
+  realtime/socket.js      Socket.IO auth and rooms
+  jobs/                   promotion cleanup, wish emails
+  utils/                  validators, crypto helpers, geo
+LLM_MODEL/                Python FastAPI service + knowledge.txt
+```
+
+### User site (`project_group`)
+
+```
+src/
+  App.jsx                 routes
+  Opening_page.jsx        public landing page
+  pages/
+    Login, Signup, VerifyOtp, AuthCallback, Privacy, Wishes, Ai_Bot, Afterlogin (app shell)
+    Navbar/Home, About, Contact
+    Navbar/Donate/        Donations_Type (home), Food, Cloths, Other, MoneyDonate, Near_orphanages, TrackDonation, my_requests
+    Navbar/Pickup/        Users_requests (pickup list), ActiveRide, My_rides
+    Navbar/Profile/       Myprofile, Edit
+  components/             LiveMap, NearbyRiders, DestinationPicker, DeliveryProofSheet, OfficeMap, …
+  hooks/                  auth guards (ProtectedRoute, GuestOnly, DonorOnly, RiderOnly, NoActiveDonation)
+  lib/                    geo, osm (place search), realtime (socket), contact details
+  api.js                  BASE_URL, auth headers, fetch helpers
+android/                  Capacitor Android project
+assets/                   app icon + splash sources
+```
+
+### Admin portal (`DWJD-ORGANIZATION`)
+
+```
+src/pages/
+  GMLogin, ChangePassword
+  GM/                AdminDashboard, AdminsManagement, CreateAdmin, LiveOperations, Reports
+  Responsibilities/  CreatePromotion, CreateRider, CustomerSupport, CustomersMoneyDonations
+src/utils/           adminSession, realtime, geo, osm
+```
+
+---
+
+## 5. Users and roles
+
+| Role | Who | Can |
+|---|---|---|
+| **Donor** (`user_type: "user"`) | Anyone who signs up | Donate items and money, choose a destination, track riders, see history |
+| **Rider** (`user_type: "rider"`) | Approved volunteers | See and accept pickups, verify pickup codes, deliver with photo proof |
+| **Admin** | Staff created by the GM | Dashboard overview, plus assigned *responsibilities*: `create_rider` (rider applications and accounts), `create_promotion` (sponsor ads) |
+| **GM** (General Manager) | Owner | Everything: manage admins, block users, live operations map, reports and CSV exports, occasion donation review |
+
+**Becoming a rider**
+
+1. Public form at `/become-rider` → email check (`/rider/verify-email`) → application (`/rider/request-account`).
+2. An admin with `create_rider` reviews it (`pending → under_review → approved/rejected`) and creates the account (`account_created`). The rider gets login details by email.
+3. Admins can also create riders directly (`/admin/create-rider`). Riders who sign up themselves stay blocked until `is_rider_approved` is set.
+
+**New admins** get a temporary password and must change it before doing anything else.
+
+---
+
+## 6. Feature walkthrough
+
+### Donors
+
+| Feature | Where | Notes |
+|---|---|---|
+| Sign up / log in | `/signup`, `/login` | Email + 6-digit OTP verification, or Google sign-in |
+| Donation home | `/afterlogin/donate` | Category cards (keys 1–5), "help me choose" chips, **Riders near you** card, sponsor ads |
+| Donate food / clothes / other | `/afterlogin/donate/food` etc. | Item, quantity, free/paid, pickup address (typed or GPS), notes, safety checklist, **Where should it go?** |
+| Choose the destination | inside the forms | "Let the rider choose" (default) or pick an orphanage / old-age home / care home within 25 km |
+| Track a donation | `/afterlogin/donate/track/:id` | Status steps, pickup code, rider details, live map, nearby riders while waiting, cancel |
+| History | `/afterlogin/donate/request` | All donations with status, destination and delivery photo |
+| Near orphanages | `/afterlogin/donate/nearorphanages` | Map + list of care homes, filters, road route and directions |
+| Money / occasion donation | `/afterlogin/donate/money` | Razorpay payment for an occasion; greeting email to a recipient at a scheduled time; reviewed by the GM |
+| AI assistant | floating chat button | Answers questions about DWJD; when logged in, can summarise your own donations |
+
+Only **one item donation can be active** at a time per donor.
+
+### Riders
+
+| Feature | Where | Notes |
+|---|---|---|
+| Pickup list | `/afterlogin/pickup/requests` | Open donations, nearest first, live updates; donor's phone hidden until accepted; donor-chosen destination shown |
+| Active ride | `/afterlogin/pickup/active` | Navigate to donor → enter pickup code → choose or follow destination → hand-over photo |
+| Release / report | active ride | Release a ride back to the pool, or report a problem (spoiled food, wrong items, donor unreachable…) which cancels it and warns future riders |
+| My rides | `/afterlogin/pickup/my-rides` | Ride history |
+
+### Public pages
+
+`/` landing page (mission, how it works, developer, contact, map), `/become-rider`, `/promotion-request` (sponsor form), `/wishes/:token` (greeting page for occasion recipients), `/privacy` (privacy policy and account deletion).
+
+### Admin portal
+
+| Page | Who | What |
+|---|---|---|
+| Dashboard | All admins | Totals and recent activity |
+| Live operations | GM | Real-time map of donations, riders on rides and available riders |
+| Admins management / Create admin | GM | Create admins, assign responsibilities, activate/deactivate |
+| Reports | GM | Overview charts, CSV exports |
+| Create rider | `create_rider` | Review rider applications, create rider accounts |
+| Create promotion | `create_promotion` | Review sponsor requests, set price, send Razorpay payment link or UPI QR, activate/deactivate |
+| Customers' money donations | GM | Approve or reject occasion donations (rejection triggers a refund) |
+| Customer support | Admins | Support tools |
+
+---
+
+## 7. Donation lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> not_picked: donor posts
+    not_picked --> picked: rider accepts
+    picked --> not_picked: rider releases
+    picked --> collected: rider enters donor's code
+    collected --> delivered: photo + GPS verified
+    not_picked --> cancelled: donor cancels
+    picked --> cancelled: donor cancels / rider reports a problem
+    delivered --> [*]
+    cancelled --> [*]
+```
+
+| Status | Meaning |
+|---|---|
+| `not_picked` | Waiting for a rider |
+| `picked` | A rider accepted and is heading to the donor (name kept for old records) |
+| `collected` | Rider verified the pickup code and has the items |
+| `delivered` | Handed over at the destination with verified proof |
+| `cancelled` | Cancelled by the donor, by a rider report, or by an admin |
+
+**Rules**
+
+- Accepting is atomic: two riders can't accept the same donation, and a rider can only have one active ride.
+- The pickup code is 6 digits, generated with a secure random generator; 5 wrong tries lock it until the donor resends a new code.
+- If the donor chose a destination, it becomes the delivery destination as soon as the items are collected, and the rider can't change it. Otherwise the rider picks from care homes within 20 km.
+- Every change is recorded in `status_history` and pushed live to the donor, the rider and the GM.
+
+---
+
+## 8. Delivery verification
+
+When a rider marks a donation delivered (`POST /rider/mark-delivered`), the API runs these checks in order:
+
+| Check | Rule |
+|---|---|
+| Destination set | A destination must be chosen first |
+| Photo present | Hand-over photo is required (JPEG/PNG/WEBP, file signature checked, max 8 MB) |
+| Photo GPS | Photo location within **500 m** of the destination (plus up to 300 m allowance for GPS accuracy) |
+| Photo age | Taken within the last **15 minutes** |
+| Rider location | Rider's live position when submitting must be at the destination and within 400 m of where the photo was taken |
+| AI check | A Groq vision model judges whether it's a genuine hand-over photo and reads the GPS stamp printed on it (must match within 150 m) |
+
+If the AI rejects the photo, the rider can submit anyway: the GPS checks still have to pass, and the delivery is flagged `needs_review` for an admin. The photo is stored on Google Drive and shown to the donor.
+
+---
+
+## 9. Real-time tracking
+
+Socket.IO connections authenticate with the same JWT as the REST API.
+
+| Room | Members | Events |
+|---|---|---|
+| `donation:<id>` | Donor, assigned rider, GM (after an ownership check) | `donation:update`, `rider:location` |
+| `riders:available` | All approved riders | `pickups:new`, `pickups:removed` |
+| `ops:live` | GM | `ops:donation`, `ops:location` |
+
+- Riders send GPS every ~3 s over the socket (`rider:location`), or every 10 s over REST (`POST /rider/location`) as a fallback. The server accepts at most one update per second and writes to the database at most every 2 s.
+- The rider's last position is also saved on their user record; "riders near you" counts riders seen in the last **10 minutes** within **10 km**, and only returns rounded positions (~100 m), never identities.
+- Map pins animate (bobbing bikes, hopping "you" pin), and rider markers glide between updates.
+
+---
+
+## 10. Data model
+
+```mermaid
+erDiagram
+    USER ||--o{ DONATION : "donates (donor_id)"
+    USER ||--o{ DONATION : "delivers (rider_id)"
+    USER ||--o{ OCCASION_DONATION : "pays for"
+    ADMIN ||--o{ BECOME_RIDER : "reviews"
+    BECOME_RIDER |o--o| USER : "creates account"
+    ADMIN ||--o{ ADVERTISEMENT : "approves"
+    USER ||--o{ OAUTH_LOGIN_CODE : "one-time Google login"
+```
+
+| Model | Key fields |
+|---|---|
+| **User** | `username`, `first_name`, `last_name`, `email`, `phone`, `user_type` (`user`/`rider`), `auth_provider` (`local`/`google`), `google_id`, `password` (bcrypt), `is_verified`, `is_active`, `is_rider_approved`, `token_version`, `rider_location {lat,lng,updated_at}`, OTP and reset fields (hashed, hidden) |
+| **Admin** | `username`, `email`, `role` (`gm`/`admin`), `responsibilities` (`create_rider`, `create_promotion`), `must_change_password`, `token_version`, `failed_login_attempts`, `locked_until`, `is_active` |
+| **Donation** | donor (`donor_id`, name, email, phone), items (`item_type` food/clothes/other, `item_name`, `quantity`, `price_type`, `remarks`), `pickup_location`, `pickup_coords`, rider (`rider_id`, name, phone, `rider_location`), `preferred_destination`, `delivery_destination`, `delivery_proof`, `donation_status`, `status_history`, timestamps, `otp` (hidden), `rider_report`, `donor_warning` |
+| **OccasionDonation** | `referenceCode`, `donor`, `occasionType` (Birthday, Wedding, Memorial…), `recipientName/Email`, `scheduledAt`, `amount` (INR), media, `paymentStatus` (created → paid → refund_pending/refunded), `razorpayOrderId/PaymentId`, `adminStatus` (awaiting_payment → pending_review → approved/rejected), `greetingStatus` (scheduled → sent) |
+| **Advertisement** | brand and contact details, `promotion_type`, `placement` (home_page, donation_page…), media, `start_date`/`end_date`, `approved_amount`, `payment_status`, payment link / UPI QR fields, media cleanup status |
+| **BecomeRider** | applicant details, `status` (pending, under_review, approved, rejected, account_created), reviewer, created user |
+| **OAuthLoginCode** | SHA-256 of a one-time code, `user_id`, 2-minute expiry |
+
+---
+
+## 11. API reference
+
+Base URL: `https://back-end-project-group.onrender.com`. Authenticated routes need `Authorization: Bearer <token>`. Errors return JSON `{ status, message }`.
+
+**Guards:** *Public* · *User* = any donor or rider · *Donor* · *Rider* · *Admin* · *GM* · *Resp:x* = GM or admin with responsibility x.
+
+### Auth and profile
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | `/signup` | Public | Create account (multipart, optional photo); sends OTP |
+| POST | `/verify-otp` | Public | Verify email with the 6-digit code |
+| POST | `/resend-otp` | Public | Resend code (60 s cooldown) |
+| POST | `/login` | Public | Email + password → JWT |
+| POST | `/forgot-password` · `/reset-password` | Public | Password reset by emailed code |
+| GET | `/auth/google` | Public | Start Google sign-in (`?user_type=user\|rider`) |
+| GET | `/oauth2callback` | Public | Google callback → redirects with a one-time code |
+| POST | `/auth/google/exchange` | Public | Exchange the one-time code for a JWT |
+| GET | `/auth/me` · `/me` | User | Current profile |
+| PUT | `/update-profile` | User | Change name / phone |
+| POST | `/upload-profile-photo` | User | Change photo |
+
+### Donations (donor)
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | `/donate` | Donor | Create a donation (optional `pickup_coords`, `preferred_destination`) |
+| GET | `/donations/active` | Donor | Current active donation |
+| GET | `/donations/mine` | Donor | History |
+| GET | `/donations/:id` | User | One donation (donor's own or rider's assigned) |
+| POST | `/donations/:id/cancel` | Donor | Cancel before collection |
+| POST | `/resend-donate-otp` | Donor | New pickup code |
+| GET | `/riders/nearby?lat&lng` | Donor | Online riders within 10 km (anonymous) |
+| GET | `/donations/:id/nearby-riders` | Donor | Same, around a waiting donation's pickup point |
+
+### Rider
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/rider/available-pickups` | Rider | Open donations, nearest first |
+| POST | `/rider/pickup` | Rider | Accept a donation |
+| POST | `/rider/reject-pickup` | Rider | Release an accepted donation |
+| POST | `/verify-donate-otp` | Rider | Enter the donor's code → collected |
+| POST | `/rider/destination` | Rider | Set destination (blocked if the donor chose one) |
+| POST | `/rider/mark-delivered` | Rider | Photo + GPS proof → delivered |
+| POST | `/rider/report-pickup` | Rider | Report a problem → cancels |
+| GET | `/rider/active-ride` · `/rider/my-rides` | Rider | Current ride, history |
+| POST | `/rider/location` | Rider | GPS update (REST fallback) |
+| POST | `/rider/verify-email` · `/rider/request-account` | Public | Rider application |
+
+### Money / occasion donations
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | `/api/occasion-donations` | Donor | Create an occasion donation |
+| POST | `/api/occasion-donations/:id/create-order` | Donor | Razorpay order |
+| POST | `/api/occasion-donations/:id/verify-payment` | Donor | Verify Razorpay signature and amount |
+| POST | `/api/occasion-donations/:id/upload-media` | Donor | Photos/videos for the greeting |
+| GET | `/api/occasion-donations/my-requests` | Donor | History |
+| GET · PATCH | `/api/occasion-donations/admin` · `/admin/:id/approve` · `/admin/:id/reject` | GM | Review; reject refunds |
+| GET | `/api/occasion-donations/public/wishes/:token` | Public | Recipient's greeting page data |
+
+### Promotions, payments, maps, AI
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/advertisements/active` · `/advertisements/active/:id` | Public | Live sponsor ads |
+| POST | `/advertisements/request` | Public | Sponsor request form (rate limited) |
+| GET · PATCH · POST | `/admin/advertisements/...` | Resp:create_promotion | List, approve, reject, payment link, UPI QR, activate, deactivate, cleanup |
+| GET | `/razorpay/public-key` | Public | Checkout key (refused if test mode has a live key) |
+| POST | `/webhooks/razorpay` | Razorpay | Signed webhook: payment link paid, QR credited, payment captured, refund processed |
+| GET | `/nearby/facilities?lat&lng&radiusKm` | Public | Orphanages / old-age homes (max 25 km, cached) |
+| GET | `/nearby/reverse` · `/nearby/route` | Public | Area name, road route |
+| POST | `/ai/chat` | Public / User | Streaming assistant; private data only when logged in |
+
+### Admin
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | `/admin/login` | Public | Admin login (lockout after repeated failures) |
+| GET | `/admin/me` | Admin | Current admin |
+| POST | `/admin/change-password` | Admin | Change (required on first login) |
+| GET | `/admin/dashboard/overview` | Admin | Totals |
+| POST | `/admin/create-admin` · GET `/admin/admins` · PATCH `/admin/admins/:id/status` | GM | Manage admins |
+| PATCH | `/admin/users/:id/status` | GM | Activate / block a user |
+| GET | `/admin/dashboard/directory` · `/admin/operations/live` | GM | Directory, live map data |
+| GET | `/admin/reports/overview` · `/admin/reports/export/:type` | GM | Reports, CSV export |
+| POST | `/admin/create-rider` | Resp:create_rider | Create a rider directly |
+| GET · PATCH · POST | `/admin/rider-requests` · `/:id/status` · `/:id/create-account` | Resp:create_rider | Rider applications |
+
+---
+
+## 12. Security
+
+| Area | Measure |
+|---|---|
+| Passwords | bcrypt (12 rounds); 8–128 chars with a letter and a number |
+| Codes | 6-digit secure-random OTPs, stored as HMAC hashes, 10-minute expiry, 5 attempts |
+| Sessions | JWT (HS256, issuer checked); `token_version` revokes all sessions on password change; account state rechecked on every request |
+| Login | Constant-time comparison and dummy hashing (no user enumeration); admin lockout |
+| Google sign-in | Signed state + nonce cookie; one-time login code (2 min, hashed); linking Google to an unverified account removes the unverified password |
+| Roles | Route guards per role and responsibility; donors and riders only see their own records |
+| Input | Mongo operator keys (`$`, `.`) stripped from all input; length limits; coordinate validation |
+| Uploads | Type allow-list + real file-signature check; size limits |
+| Payments | Razorpay webhook HMAC (timing-safe); amount, currency and status verified; test-mode guard refuses live keys |
+| Transport | HTTPS, helmet, CORS allow-list, rate limits (global, login, OTP, forms, AI, location) |
+| Frontends | Map popups render text only (no HTML injection); headers: `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, referrer and permissions policies |
+| Privacy | Donor phone shared only with the accepting rider; nearby riders anonymised; privacy policy at `/privacy` |
+| Secrets | Only in environment variables; `.env`, keystores and `local.properties` are git-ignored |
+
+---
+
+## 13. Background jobs
+
+Run by `node-cron` inside the API process (disable with `ENABLE_JOBS=false`).
+
+| Job | Schedule | Does |
+|---|---|---|
+| `promotion-cleanup` | every 5 min | Deactivates expired promotions and deletes their media from Drive |
+| `wish-emails` | every minute | Sends occasion greeting emails whose scheduled time has come |
+
+---
+
+## 14. Configuration (environment variables)
+
+Backend `.env` (see `.env.example`):
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `MONGO_URI` | ✅ | MongoDB connection string |
+| `JWT_SECRET` | ✅ | Long random secret (48+ chars) |
+| `PORT`, `NODE_ENV` | | Server port, `production` |
+| `JWT_EXPIRES`, `ADMIN_JWT_EXPIRES` | | Token lifetimes (default `7d`, `12h`) |
+| `FRONTEND_URL`, `ADMIN_URL`, `CORS_ORIGINS` | | Allowed sites (extra origins comma-separated) |
+| `BREVO_API_KEY`, `EMAIL_SENDER`, `EMAIL_SENDER_NAME` | | Email |
+| `GOOGLE_OAUTH_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URI`, `_REFRESH_TOKEN`, `_STATE_SECRET` | | Google sign-in and Drive |
+| `GOOGLE_DRIVE_*_FOLDER_ID` | | Drive folders (customers, riders, advertisements, occasion donations, delivery proofs) |
+| `RAZORPAY_MODE`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | | Payments (`test` by default) |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_VISION_MODEL` | | AI chat and photo checks |
+| `WISH_TOKEN_ENCRYPTION_KEY` | | 64 hex chars, for greeting links |
+| `ENABLE_JOBS`, `APP_USER_AGENT` | | Jobs on/off, user agent for map services |
+
+The frontends read the API address from their `api.js` (`BASE_URL`).
+
+---
+
+## 15. Running locally
+
+**Requirements:** Node.js 20+, a MongoDB database (Atlas or local).
+
+```bash
+# API
+cd back-end-project-group
+npm install
+cp .env.example .env        # fill in at least MONGO_URI and JWT_SECRET
+npm start                   # http://localhost:5000
+
+# User site
+cd project_group
+npm install
+npm run dev                 # http://localhost:5173
+
+# Admin portal
+cd DWJD-ORGANIZATION
+npm install
+npm run dev                 # http://localhost:5174
+```
+
+`localhost:5173` and `5174` are already allowed by the API's CORS list. Point `BASE_URL` in each frontend's `api.js` at your local API if you aren't using the live one.
+
+---
+
+## 16. Deployment
+
+| Part | Host | How |
+|---|---|---|
+| API | Render (Web Service) | Auto-deploys from `main`; start command `npm start`; set the env vars above. Free instances sleep when idle, so the first request can take ~30 s |
+| User site | Vercel | Auto-deploys from `main`; `vercel.json` rewrites all paths to `index.html` and sets security headers |
+| Admin portal | Vercel | Same setup |
+| Database | MongoDB Atlas | Allow Render's outbound IPs (or 0.0.0.0/0 with a strong password) |
+| Razorpay webhook | Razorpay dashboard | `https://<api>/webhooks/razorpay` with `RAZORPAY_WEBHOOK_SECRET` |
+| Google OAuth | Google Cloud console | Redirect URI = `https://<api>/oauth2callback` |
+
+---
+
+## 17. Android app
+
+The Android app is the user site packaged with **Capacitor** (`appId: online.dwjd.app`, web assets from `dist/`). Inside the app the page origin is `https://localhost`, which the API allows.
+
+```bash
+cd project_group
+npm run android:sync        # vite build + cap sync android
+npm run android:open        # open in Android Studio
+# or build a debug APK from the command line:
+cd android && ./gradlew assembleDebug
+```
+
+- Permissions: fine/coarse location (live tracking, GPS pickup, delivery proof) and camera (delivery photo).
+- Icons and splash screens are generated from `assets/` with `npx capacitor-assets generate --android`.
+- Gradle 9.2 is used so it builds with Android Studio's bundled Java 25.
+
+**Publishing to Google Play**
+
+1. Create an upload keystore (keep it out of git; `*.jks`, `*.keystore` and `keystore.properties` are ignored).
+2. Build a signed release bundle (`Build → Generate Signed App Bundle` in Android Studio).
+3. In Play Console: app listing, `playstore-icon-512.png`, screenshots, content rating, data-safety form (location, photos, personal info), and the privacy policy URL `https://www.dwjd.online/privacy` (account deletion: `/privacy#delete-account`).
+4. New personal developer accounts must run a closed test with at least 12 testers for 14 days before production.
+
+---
+
+## 18. Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| First request is slow or times out | Render free instance waking up; retry after ~30 s |
+| `Origin not allowed` (403) | Add the site to `CORS_ORIGINS` |
+| "Riders near you" shows none | Riders only count while they have the pickup list or a ride open (last 10 min) |
+| No care homes found | Public map servers are busy; results are cached and the search falls back automatically. Try again later or let the rider choose |
+| Payments blocked | `RAZORPAY_MODE=test` with a live key (or the reverse) — use matching keys |
+| Delivery rejected "too far" | Photo must be taken at the destination within 500 m; turn on precise location |
+| Vite build error `html-inline-proxy … index.html?html-proxy` on Windows | Intermittent drive-letter case issue; run the build again |
+| Gradle "Unsupported class file major version" | Use the Gradle wrapper in the repo (9.2) with Android Studio's JBR |
+
+---
+
+*Last updated: 11 December 2026.*
