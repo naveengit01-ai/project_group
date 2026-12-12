@@ -12,11 +12,11 @@ A food and essentials donation platform. Donors post surplus food, clothes or ot
 - **OTP-verified pickups** and **photo + GPS + AI-verified deliveries**
 - **Occasion donations:** pay with Razorpay and send a greeting on a birthday, anniversary or memorial
 - **AI assistant:** streaming chat powered by Groq
-- **Admin portal:** live operations map, rider onboarding, sponsor promotions, reports
+- **Organization desktop app (Windows):** live operations map, rider onboarding, sponsor promotions, occasion-donation review, reports
 
 ## Tech
 
-React 19 · Vite · Tailwind · Framer Motion · Leaflet · Capacitor (Android) · Node.js · Express · MongoDB · Socket.IO · Razorpay · Groq · Google Drive API · Brevo · Vercel · Render
+React 19 · Vite · Tailwind · Framer Motion · Leaflet · Capacitor (Android) · .NET 10 + WPF (admin desktop app) · Node.js · Express · MongoDB · Socket.IO · Razorpay · Groq · Google Drive API · Brevo · Vercel · Render
 
 ## Run
 
@@ -33,6 +33,6 @@ Full documentation — architecture, features, donation lifecycle, data model, A
 ## Related repositories
 
 - **API:** `back-end-project-group` (Node.js / Express / MongoDB)
-- **Admin portal:** `Admin_ORG`
+- **Organization desktop app (admins):** `DWJD-ORGANIZATION-DESKTOP` (.NET 10 / WPF, installed with a Setup.exe)
 
 Built by **Naveen Kola** — [LinkedIn](https://www.linkedin.com/in/naveen-kola-b20a2a401/) · [GitHub](https://github.com/TONYYT01)

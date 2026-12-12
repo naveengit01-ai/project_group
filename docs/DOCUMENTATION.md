@@ -7,7 +7,7 @@ DWJD is a food and essentials donation platform. People with surplus food, cloth
 | | |
 |---|---|
 | **Live site** | https://www.dwjd.online |
-| **Admin portal** | https://dwjd-org.vercel.app |
+| **Admin app** | DWJD Organization desktop app for Windows, installed from `DWJD-Organization-Setup-<version>.exe` |
 | **API** | https://back-end-project-group.onrender.com |
 | **Android app** | Capacitor build of the user site (`online.dwjd.app`) |
 | **Author** | Naveen Kola — Founder & Full-Stack Developer |
@@ -78,7 +78,7 @@ flowchart LR
     subgraph Clients
         U[User site<br/>React · Vercel<br/>dwjd.online]
         A[Android app<br/>Capacitor WebView]
-        G[Admin portal<br/>React · Vercel]
+        G[Organization desktop app<br/>.NET 10 · WPF · Windows]
     end
 
     subgraph Render
@@ -105,7 +105,7 @@ flowchart LR
     U -. place search from browser .-> OSM
 ```
 
-- **One API** serves the donor/rider site, the Android app and the admin portal. All three authenticate with JWTs.
+- **One API** serves the donor/rider site, the Android app and the Organization desktop app. All three authenticate with JWTs.
 - **Socket.IO** runs on the same server for live rider tracking and instant "new pickup" notifications.
 - **Cron jobs** run in the same process (promotion media cleanup, scheduled greeting emails).
 - Care-home search runs **in the browser first** (free map servers often block cloud IPs) and falls back to the API's `/nearby/facilities`.
@@ -117,7 +117,7 @@ flowchart LR
 | Layer | Technology |
 |---|---|
 | User site | React 19, Vite 7, Tailwind CSS 3, Framer Motion, React Router 7, Leaflet, lucide-react, socket.io-client |
-| Admin portal | React 19, Vite 8, Tailwind CSS 4, Framer Motion, Leaflet, socket.io-client |
+| Organization desktop app | .NET 10, WPF, CommunityToolkit.Mvvm, Generic Host (DI, configuration, logging), HttpClientFactory with resilience (Polly), SocketIOClient, WebView2 + Leaflet, Serilog; Windows installer built with Inno Setup |
 | Mobile | Capacitor 8 (Android) wrapping the user site |
 | API | Node.js, Express 4, Mongoose 9, Socket.IO, node-cron |
 | Auth & security | JWT (HS256), bcrypt, helmet, CORS allow-list, express-rate-limit, Google OAuth 2.0 |
@@ -139,7 +139,7 @@ A small optional **Python FastAPI service** (`LLM_MODEL/`) also exists. The live
 |---|---|
 | `project_group` | User site (donors and riders) + Android project |
 | `back-end-project-group` | API, Socket.IO, jobs, Python LLM service |
-| `Admin_ORG` (local folder `DWJD-ORGANIZATION`) | Admin / GM portal |
+| `DWJD-ORGANIZATION-DESKTOP` (local folder) | Organization desktop app for admins and the GM (replaced the `Admin_ORG` web portal) |
 
 ### Backend (`back-end-project-group`)
 
@@ -179,14 +179,15 @@ android/                  Capacitor Android project
 assets/                   app icon + splash sources
 ```
 
-### Admin portal (`DWJD-ORGANIZATION`)
+### Organization desktop app (`DWJD-ORGANIZATION-DESKTOP`)
 
 ```
-src/pages/
-  GMLogin, ChangePassword
-  GM/                AdminDashboard, AdminsManagement, CreateAdmin, LiveOperations, Reports
-  Responsibilities/  CreatePromotion, CreateRider, CustomerSupport, CustomersMoneyDonations
-src/utils/           adminSession, realtime, geo, osm
+src/DWJD.Organization.Core/            roles, permissions, validation, models, contracts
+src/DWJD.Organization.Infrastructure/  typed API client, sign-in session (DPAPI), Socket.IO live feed
+src/DWJD.Organization.Desktop/         WPF app: views, view models (MVVM), theme, live map (WebView2)
+tests/DWJD.Organization.Tests/         xUnit tests
+installer/                             Inno Setup script for the Windows installer
+build/publish.ps1                      runs the tests, publishes, builds the installer
 ```
 
 ---
@@ -241,18 +242,19 @@ Only **one item donation can be active** at a time per donor.
 
 `/` landing page (mission, how it works, developer, contact, map), `/become-rider`, `/promotion-request` (sponsor form), `/wishes/:token` (greeting page for occasion recipients), `/privacy` (privacy policy and account deletion).
 
-### Admin portal
+### Organization desktop app
 
 | Page | Who | What |
 |---|---|---|
 | Dashboard | All admins | Totals and recent activity |
 | Live operations | GM | Real-time map of donations, riders on rides and available riders |
-| Admins management / Create admin | GM | Create admins, assign responsibilities, activate/deactivate |
-| Reports | GM | Overview charts, CSV exports |
-| Create rider | `create_rider` | Review rider applications, create rider accounts |
-| Create promotion | `create_promotion` | Review sponsor requests, set price, send Razorpay payment link or UPI QR, activate/deactivate |
-| Customers' money donations | GM | Approve or reject occasion donations (rejection triggers a refund) |
-| Customer support | Admins | Support tools |
+| Directory | GM | Donors and riders; activate or deactivate accounts |
+| Admin management / Create admin | GM | Create admins, assign responsibilities, activate/deactivate |
+| Reports | GM | Overview figures, CSV exports |
+| Occasion donations | GM | Approve or reject occasion donations (rejection triggers a refund) |
+| Rider management | `create_rider` | Review rider applications, create rider accounts |
+| Promotions | `create_promotion` | Review sponsor requests, set price, send Razorpay payment link or UPI QR, go live or pause |
+| Change password | Everyone | Required first after a temporary password |
 
 ---
 
@@ -479,7 +481,8 @@ Backend `.env` (see `.env.example`):
 | `JWT_SECRET` | ✅ | Long random secret (48+ chars) |
 | `PORT`, `NODE_ENV` | | Server port, `production` |
 | `JWT_EXPIRES`, `ADMIN_JWT_EXPIRES` | | Token lifetimes (default `7d`, `12h`) |
-| `FRONTEND_URL`, `ADMIN_URL`, `CORS_ORIGINS` | | Allowed sites (extra origins comma-separated) |
+| `FRONTEND_URL`, `CORS_ORIGINS` | | Allowed sites (extra origins comma-separated) |
+| `ADMIN_APP_DOWNLOAD_URL` | | Optional link to the Organization desktop installer, shown in new-admin emails |
 | `BREVO_API_KEY`, `EMAIL_SENDER`, `EMAIL_SENDER_NAME` | | Email |
 | `GOOGLE_OAUTH_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URI`, `_REFRESH_TOKEN`, `_STATE_SECRET` | | Google sign-in and Drive |
 | `GOOGLE_DRIVE_*_FOLDER_ID` | | Drive folders (customers, riders, advertisements, occasion donations, delivery proofs) |
@@ -488,13 +491,13 @@ Backend `.env` (see `.env.example`):
 | `WISH_TOKEN_ENCRYPTION_KEY` | | 64 hex chars, for greeting links |
 | `ENABLE_JOBS`, `APP_USER_AGENT` | | Jobs on/off, user agent for map services |
 
-The frontends read the API address from their `api.js` (`BASE_URL`).
+The user site reads the API address from `src/api.js` (`BASE_URL`). The Organization desktop app reads it from `appsettings.json` (`Api:BaseUrl`) or the `DWJD_Api__BaseUrl` environment variable.
 
 ---
 
 ## 15. Running locally
 
-**Requirements:** Node.js 20+, a MongoDB database (Atlas or local).
+**Requirements:** Node.js 20+, a MongoDB database (Atlas or local); for the desktop app, Windows and the .NET 10 SDK.
 
 ```bash
 # API
@@ -508,13 +511,12 @@ cd project_group
 npm install
 npm run dev                 # http://localhost:5173
 
-# Admin portal
-cd DWJD-ORGANIZATION
-npm install
-npm run dev                 # http://localhost:5174
+# Organization desktop app (Windows)
+cd DWJD-ORGANIZATION-DESKTOP
+dotnet run --project src/DWJD.Organization.Desktop
 ```
 
-`localhost:5173` and `5174` are already allowed by the API's CORS list. Point `BASE_URL` in each frontend's `api.js` at your local API if you aren't using the live one.
+`localhost:5173` is already allowed by the API's CORS list. Point `BASE_URL` in `src/api.js` at your local API if you aren't using the live one; for the desktop app, set `DWJD_Api__BaseUrl=http://localhost:5000` before starting it.
 
 ---
 
@@ -524,7 +526,7 @@ npm run dev                 # http://localhost:5174
 |---|---|---|
 | API | Render (Web Service) | Auto-deploys from `main`; start command `npm start`; set the env vars above. Free instances sleep when idle, so the first request can take ~30 s |
 | User site | Vercel | Auto-deploys from `main`; `vercel.json` rewrites all paths to `index.html` and sets security headers |
-| Admin portal | Vercel | Same setup |
+| Organization desktop app | Windows installer | `build/publish.ps1` builds `DWJD-Organization-Setup-<version>.exe`; send it to admins. A newer version installs over the old one |
 | Database | MongoDB Atlas | Allow Render's outbound IPs (or 0.0.0.0/0 with a strong password) |
 | Razorpay webhook | Razorpay dashboard | `https://<api>/webhooks/razorpay` with `RAZORPAY_WEBHOOK_SECRET` |
 | Google OAuth | Google Cloud console | Redirect URI = `https://<api>/oauth2callback` |
