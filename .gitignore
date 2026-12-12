@@ -27,3 +27,6 @@ dist-ssr
 *.jks
 *.keystore
 keystore.properties
+
+# Release builds (scripts/build-apk.ps1)
+/artifacts/

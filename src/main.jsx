@@ -3,9 +3,12 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { MotionConfig } from "framer-motion";
 import { LITE_MODE } from "./lib/perf";
+import { initNativeApp } from "./lib/native";
 import App from "./App";
 import "./index.css";
 import "./styles/polish.css";
+
+initNativeApp();
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

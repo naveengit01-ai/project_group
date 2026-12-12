@@ -1,4 +1,5 @@
 import { BASE_URL } from "../api";
+import { isNativeApp, openGoogleSignIn } from "../lib/native";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -566,11 +567,25 @@ export default function Signup({ setEmail }) {
   };
 
   // GOOGLE SIGNUP
-  const continueWithGoogle = () => {
+  const continueWithGoogle = async () => {
     setErrorMessage("");
     setGoogleLoading(true);
 
-    window.location.assign(`${BASE_URL}/auth/google?user_type=user`);
+    const authUrl = `${BASE_URL}/auth/google?user_type=user`;
+
+    if (!isNativeApp) {
+      window.location.assign(authUrl);
+      return;
+    }
+
+    // Android app: Google sign-in runs in a browser tab (see lib/native.js).
+    try {
+      await openGoogleSignIn(authUrl, () => setGoogleLoading(false));
+    } catch (err) {
+      console.error("Google sign-up error:", err);
+      setGoogleLoading(false);
+      setErrorMessage("Could not open Google sign-in. Please try again.");
+    }
   };
 
   // ------------------------------------------

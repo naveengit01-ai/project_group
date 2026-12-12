@@ -1,0 +1,51 @@
+DWJD for Android - test version {VERSION}
+=========================================
+
+Thanks for testing DWJD. This version isn't on the Play Store yet, so your
+phone asks a few extra questions the first time. It takes about a minute.
+
+You need: an Android phone with Android 7.0 or newer, and internet.
+
+INSTALL
+1. Get the file DWJD-{VERSION}.apk onto your phone (from WhatsApp, Google
+   Drive, Telegram, email or a cable).
+   - Chrome may say "File might be harmful": tap "Download anyway".
+
+2. Tap the file to open it.
+   - If you see "For your security, your phone isn't allowed to install
+     unknown apps from this source": tap Settings, switch on "Allow from this
+     source", then go back.
+
+3. Tap Install.
+   - If Google Play Protect warns you ("Unsafe app blocked", "App scan
+     recommended" or similar): tap "More details" and then "Install anyway"
+     (or "Install without scanning"). It warns about every app that doesn't
+     come from the Play Store.
+
+4. Tap Open. DWJD is now on your home screen too.
+   - Allow location when the app asks; it uses it to show what's near you
+     and for live delivery tracking.
+   - Riders: allow the camera too, for the delivery photo.
+
+GOOD TO KNOW
+- The first time you open the app after a quiet spell it can take up to a
+  minute to load while the server wakes up. After that it's quick.
+- Sign in with your DWJD account, or create one in the app. "Continue with
+  Google" opens a Google page; choose your account and you come straight back
+  to the app.
+
+INSTALL A NEWER VERSION
+Just install the new file the same way. It replaces the old version and keeps
+you signed in. You don't have to uninstall anything.
+
+"APP NOT INSTALLED"?
+If you had an earlier test copy of DWJD on your phone, the phone may refuse
+to install this one. Uninstall DWJD (press and hold its icon, tap Uninstall),
+then install this file again. You only have to do this once.
+
+REMOVE THE APP
+Press and hold the DWJD icon and tap Uninstall.
+
+FOUND A PROBLEM?
+Send a screenshot and a line about what you were doing to the person who
+sent you the app.

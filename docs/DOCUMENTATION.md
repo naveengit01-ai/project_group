@@ -363,9 +363,9 @@ Base URL: `https://back-end-project-group.onrender.com`. Authenticated routes ne
 | POST | `/resend-otp` | Public | Resend code (60 s cooldown) |
 | POST | `/login` | Public | Email + password → JWT |
 | POST | `/forgot-password` · `/reset-password` | Public | Password reset by emailed code |
-| GET | `/auth/google` | Public | Start Google sign-in (`?user_type=user\|rider`) |
-| GET | `/oauth2callback` | Public | Google callback → redirects with a one-time code |
-| POST | `/auth/google/exchange` | Public | Exchange the one-time code for a JWT |
+| GET | `/auth/google` | Public | Start Google sign-in (`?user_type=user\|rider`; the Android app adds `&client=app&code_challenge=…`) |
+| GET | `/oauth2callback` | Public | Google callback → redirects with a one-time code (to the website, or to `online.dwjd.app://auth/callback` for the app) |
+| POST | `/auth/google/exchange` | Public | Exchange the one-time code for a JWT (`{ code }`; app sign-ins also send `code_verifier`) |
 | GET | `/auth/me` · `/me` | User | Current profile |
 | PUT | `/update-profile` | User | Change name / phone |
 | POST | `/upload-profile-photo` | User | Change photo |
@@ -548,11 +548,25 @@ cd android && ./gradlew assembleDebug
 - Permissions: fine/coarse location (live tracking, GPS pickup, delivery proof) and camera (delivery photo).
 - Icons and splash screens are generated from `assets/` with `npx capacitor-assets generate --android`.
 - Gradle 9.2 is used so it builds with Android Studio's bundled Java 25.
+- Native plugins: `@capacitor/app` (back button: back goes to the previous screen, and on the first screen it leaves the app) and `@capacitor/browser` (Google sign-in tab). The glue is in `src/lib/native.js`.
+- `@capacitor/cli` stays on 8.x while this PC has Node 22: CLI 9 needs Node 24. After installing Node 24, move it to the same 9.x as `@capacitor/core`.
+
+**Google sign-in in the app**
+
+Google blocks sign-in inside app web views, so the app opens `/auth/google?client=app&code_challenge=…` in a browser tab. The backend ends that sign-in at `online.dwjd.app://auth/callback?code=…` instead of the website. Android hands that link to the app (intent filter in `AndroidManifest.xml`), and the app redeems the code at `/auth/google/exchange` together with its `code_verifier` (PKCE, S256). A code from an app sign-in can't be redeemed without that secret. Website sign-ins are unchanged.
+
+**Releases for testers (signed APK)**
+
+1. Raise `"version"` in `package.json` (1.0.0 → 1.0.1 for fixes, 1.1.0 for features). The Android versionCode is derived from it (`1.2.3` → 10203) and must grow, or phones refuse the update.
+2. Run `npm run android:apk`. It builds the web app, syncs, builds the release APK with Gradle and checks the signature and version. The result is `artifacts/DWJD-<version>/`: the APK, `How to install.txt` for testers (template in `scripts/`) and `SHA256SUMS.txt`.
+3. Send testers the APK and the install notes. A new version installs over the old one and keeps their data.
+
+Every release is signed with the same key: `D:\DWJD\_signing\dwjd-android-release.jks`. `android/keystore.properties` (git-ignored) points to it. Keep two backups of the `_signing` folder. If the key is lost, testers must uninstall before they can install a newer version. Earlier debug builds were signed with a different (debug) key, so anyone who has one must uninstall it once before installing 1.0.0.
 
 **Publishing to Google Play**
 
-1. Create an upload keystore (keep it out of git; `*.jks`, `*.keystore` and `keystore.properties` are ignored).
-2. Build a signed release bundle (`Build → Generate Signed App Bundle` in Android Studio).
+1. Use the same release key as the upload key (Play App Signing), or create a separate upload key. Keep keys out of git: `*.jks`, `*.keystore` and `keystore.properties` are ignored.
+2. Build a signed release bundle: `cd android && ./gradlew bundleRelease` (signed from `keystore.properties`).
 3. In Play Console: app listing, `playstore-icon-512.png`, screenshots, content rating, data-safety form (location, photos, personal info), and the privacy policy URL `https://www.dwjd.online/privacy` (account deletion: `/privacy#delete-account`).
 4. New personal developer accounts must run a closed test with at least 12 testers for 14 days before production.
 
@@ -573,4 +587,4 @@ cd android && ./gradlew assembleDebug
 
 ---
 
-*Last updated: 11 December 2026.*
+*Last updated: 12 December 2026.*

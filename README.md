@@ -24,6 +24,7 @@ React 19 · Vite · Tailwind · Framer Motion · Leaflet · Capacitor (Android) 
 npm install
 npm run dev            # http://localhost:5173
 npm run android:sync   # build and copy into the Android project
+npm run android:apk    # signed APK for testers -> artifacts/DWJD-<version>/
 ```
 
 ## Documentation

@@ -1,5 +1,11 @@
 {
   "appId": "online.dwjd.app",
   "appName": "DWJD",
-  "webDir": "dist"
+  "webDir": "dist",
+  "backgroundColor": "#0a0a0a",
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
 }

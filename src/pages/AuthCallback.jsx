@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { googleAuthExchange } from "../api";
+import { takeGoogleVerifier } from "../lib/native";
 
 const STEPS = [
   { title: "Checking Google response", hint: "Reading your sign-in details" },
@@ -160,7 +161,8 @@ export default function AuthCallback() {
         setStep(1);
         setMessage("Verifying your account securely...");
 
-        const data = await googleAuthExchange(code);
+        // In the Android app the code only works with the app's secret.
+        const data = await googleAuthExchange(code, takeGoogleVerifier());
 
         // Match the actual backend response.
         if (

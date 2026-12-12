@@ -163,7 +163,8 @@ export async function resendOtp(data) {
 // POST /auth/google/exchange
 // ============================================
 
-export async function googleAuthExchange(code) {
+// codeVerifier: only for sign-ins started in the Android app (lib/native.js).
+export async function googleAuthExchange(code, codeVerifier) {
   if (!code || typeof code !== "string") {
     throw new Error("Google authentication code is missing.");
   }
@@ -176,7 +177,7 @@ export async function googleAuthExchange(code) {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify(codeVerifier ? { code, code_verifier: codeVerifier } : { code }),
     }
   );
 
