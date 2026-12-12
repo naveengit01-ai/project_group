@@ -423,6 +423,12 @@ Base URL: `https://back-end-project-group.onrender.com`. Authenticated routes ne
 | GET | `/nearby/reverse` · `/nearby/route` | Public | Area name, road route |
 | POST | `/ai/chat` | Public / User | Streaming assistant; private data only when logged in |
 
+### Android app
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/releases/android/latest` | Public | Newest published APK: `{ version, download_url, size, published_at }`, or `version: null` if none (cached 5 min) |
+
 ### Admin
 
 | Method | Path | Access | Purpose |
@@ -558,8 +564,14 @@ Google blocks sign-in inside app web views, so the app opens `/auth/google?clien
 **Releases for testers (signed APK)**
 
 1. Raise `"version"` in `package.json` (1.0.0 → 1.0.1 for fixes, 1.1.0 for features). The Android versionCode is derived from it (`1.2.3` → 10203) and must grow, or phones refuse the update.
-2. Run `npm run android:apk`. It builds the web app, syncs, builds the release APK with Gradle and checks the signature and version. The result is `artifacts/DWJD-<version>/`: the APK, `How to install.txt` for testers (template in `scripts/`) and `SHA256SUMS.txt`.
-3. Send testers the APK and the install notes. A new version installs over the old one and keeps their data.
+2. Run `npm run android:release`. It builds the web app, syncs, builds the release APK with Gradle, checks the signature and version, and publishes the APK to Google Drive. The result is `artifacts/DWJD-<version>/`: the APK, `How to install.txt` for testers (template in `scripts/`), `SHA256SUMS.txt` and `Download link.txt`. `npm run android:apk` does the same without publishing.
+3. Everyone who has the app gets an "Update available" card for the new version (see below). New testers get the link from `Download link.txt` and the install notes. A new version installs over the old one and keeps their data.
+
+**How updates reach installed apps**
+
+- Publishing runs the backend's `scripts/publish-android-release.js` (it needs the backend's `.env`; the build looks for `back-end-project-group` next to this project, or pass `-BackendDir`). It uploads the APK with the backend's Drive account to the Drive folder "DWJD Android releases", tags it with its version (app properties `dwjdAndroidRelease` and `version`) and lets anyone with the link download it. Publishing a version again replaces its file and keeps the link.
+- `GET /releases/android/latest` returns the newest tagged version and a direct download link (`drive.usercontent.google.com/download?…&confirm=t`, which skips Drive's "can't scan this file for viruses" page). The answer is cached for 5 minutes. To withdraw a release, move its file to the Drive bin.
+- `src/components/UpdatePrompt.jsx` asks a few seconds after the app starts and each time the person returns to it (it reuses an answer for 30 minutes). When the server has a newer version than the installed one, it shows the card. "Download update" opens the link in a browser tab, Chrome downloads the APK, and Android installs it over the old one. "Later" hides the card until the app is next started.
 
 Every release is signed with the same key: `D:\DWJD\_signing\dwjd-android-release.jks`. `android/keystore.properties` (git-ignored) points to it. Keep two backups of the `_signing` folder. If the key is lost, testers must uninstall before they can install a newer version. Earlier debug builds were signed with a different (debug) key, so anyone who has one must uninstall it once before installing 1.0.0.
 

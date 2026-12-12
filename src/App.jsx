@@ -38,6 +38,7 @@ const UsersRequests = lazy(() => import("./pages/Navbar/Pickup/Users_requests"))
 const ActiveRide = lazy(() => import("./pages/Navbar/Pickup/ActiveRide"));
 const MyRides = lazy(() => import("./pages/Navbar/Pickup/My_rides"));
 import NetworkStatus, { PageLoader } from "./NetworkStatus";
+import UpdatePrompt from "./components/UpdatePrompt";
 // Public wishes page
 const Wishes = lazy(() => import("./pages/Wishes"));
 const Privacy = lazy(() => import("./pages/Privacy"));
@@ -53,6 +54,7 @@ export default function App() {
   return (
     <>
     <NetworkStatus />
+    <UpdatePrompt />
     <Suspense fallback={<PageLoader full label="Loading…" />}>
     <Routes>
       {/* ROOT */}

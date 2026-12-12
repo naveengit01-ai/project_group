@@ -13,19 +13,36 @@
     The version comes from "version" in package.json. Raise it for every build
     you share (1.0.0 -> 1.0.1 or 1.1.0) or phones won't take it as an update.
 
-    Run from the project folder:  npm run android:apk
+    Run from the project folder:
+        npm run android:apk        build only
+        npm run android:release    build, then publish to Google Drive
 
 .PARAMETER SkipWebBuild
     Don't rebuild the web app; reuse dist\ as it is.
+
+.PARAMETER Publish
+    Also upload the APK to Google Drive (folder "DWJD Android releases") with the
+    backend's publish script. Installed copies of the app then show "Update
+    available" for it when they're next opened (allow up to half an hour).
+    Writes the links to share to "Download link.txt" in the release folder.
+
+.PARAMETER BackendDir
+    Where back-end-project-group is (it holds the Drive login in .env).
+    Default: next to this project.
 #>
 [CmdletBinding()]
-param([switch]$SkipWebBuild)
+param(
+    [switch]$SkipWebBuild,
+    [switch]$Publish,
+    [string]$BackendDir
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 
 $root    = Split-Path $PSScriptRoot -Parent
 $android = Join-Path $root 'android'
+if (-not $BackendDir) { $BackendDir = Join-Path (Split-Path $root -Parent) 'back-end-project-group' }
 
 function Write-Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor Cyan }
 
@@ -93,6 +110,12 @@ foreach ($name in 'storeFile', 'storePassword', 'keyAlias', 'keyPassword') {
 }
 if (-not (Test-Path $key['storeFile'])) { throw "Signing key not found at $($key['storeFile']) (storeFile in android\keystore.properties)." }
 
+$publishScript = Join-Path $BackendDir 'scripts\publish-android-release.js'
+if ($Publish) {
+    if (-not (Test-Path $publishScript)) { throw "Can't publish: $publishScript not found (set -BackendDir)." }
+    if (-not (Test-Path (Join-Path $BackendDir '.env'))) { throw "Can't publish: $BackendDir\.env (the Drive login) is missing." }
+}
+
 Write-Host "DWJD Android $version (versionCode $versionCode)" -ForegroundColor Green
 Write-Host "JDK:         $jdk"
 Write-Host "SDK:         $sdk (build-tools $($buildTools.Name))"
@@ -153,4 +176,22 @@ $sizeMb = [math]::Round((Get-Item (Join-Path $releaseDir $apkName)).Length / 1MB
 Write-Host "`nDone: $releaseDir" -ForegroundColor Green
 Write-Host "  $apkName  $sizeMb MB  (version $version, versionCode $versionCode)"
 Write-Host "  signed by $($apkCert.Substring(0, 16))...  sha256 $hash"
-Write-Host "Send testers the APK together with 'How to install.txt'."
+
+if ($Publish) {
+    Write-Step 'Publishing to Google Drive'
+    Push-Location $BackendDir
+    try { $published = Get-ToolOutput 'node' @($publishScript, (Join-Path $releaseDir $apkName), $version) } finally { Pop-Location }
+    $published -split "`n" | Where-Object { $_ -notmatch '^\[dotenv' } | ForEach-Object { Write-Host "  $_" }
+    if ($published -notmatch 'Download link: (\S+)') { throw "The publish script didn't report a link:`n$published" }
+    $directLink = $Matches[1]
+    if ($published -notmatch 'Drive page: (\S+)') { throw "The publish script didn't report the Drive page:`n$published" }
+    $drivePage = $Matches[1]
+    $linkText = "DWJD $version for Android`r`n`r`n" +
+                "Share this link with testers (tapping it downloads the app):`r`n$directLink`r`n`r`n" +
+                "If that doesn't download, this opens the file in Google Drive instead:`r`n$drivePage`r`n`r`n" +
+                "Installed copies of the app offer this version themselves (""Update available"") when they're next opened, within about half an hour.`r`n"
+    [IO.File]::WriteAllText((Join-Path $releaseDir 'Download link.txt'), $linkText, (New-Object Text.UTF8Encoding $false))
+    Write-Host "`nShare this link with testers: $directLink" -ForegroundColor Green
+} else {
+    Write-Host "Send testers the APK together with 'How to install.txt', or run 'npm run android:release' to publish it."
+}

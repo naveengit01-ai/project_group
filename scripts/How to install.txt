@@ -7,14 +7,17 @@ phone asks a few extra questions the first time. It takes about a minute.
 You need: an Android phone with Android 7.0 or newer, and internet.
 
 INSTALL
-1. Get the file DWJD-{VERSION}.apk onto your phone (from WhatsApp, Google
-   Drive, Telegram, email or a cable).
+1. Get the file DWJD-{VERSION}.apk onto your phone: open the download link
+   you were sent (or save the file from WhatsApp, Telegram or email).
+   - If a Google Drive page opens, tap Download, then "Download anyway"
+     (Drive can't check app files for viruses, so it always asks).
    - Chrome may say "File might be harmful": tap "Download anyway".
 
 2. Tap the file to open it.
    - If you see "For your security, your phone isn't allowed to install
      unknown apps from this source": tap Settings, switch on "Allow from this
-     source", then go back.
+     source", then go back. If the install screen doesn't come back by
+     itself, tap the file (or Chrome's "Open") again.
 
 3. Tap Install.
    - If Google Play Protect warns you ("Unsafe app blocked", "App scan
@@ -34,9 +37,13 @@ GOOD TO KNOW
   Google" opens a Google page; choose your account and you come straight back
   to the app.
 
-INSTALL A NEWER VERSION
-Just install the new file the same way. It replaces the old version and keeps
-you signed in. You don't have to uninstall anything.
+UPDATES
+When a newer version is ready, the app shows "Update available" a few
+seconds after you open it. Tap "Download update". When Chrome says "File
+downloaded", tap Open, and at "Update this app?" tap Update. (The first
+time, your phone may ask you to allow installs from Chrome, as in step 2.)
+It replaces the old version and keeps you signed in; you don't have to
+uninstall anything. A new file someone sends you installs the same way.
 
 "APP NOT INSTALLED"?
 If you had an earlier test copy of DWJD on your phone, the phone may refuse
