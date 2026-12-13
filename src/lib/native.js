@@ -2,7 +2,8 @@
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
-import { IS_RIDER_APP } from "./variant";
+import { APP_VARIANT, APP_VERSION, IS_RIDER_APP } from "./variant";
+import { BASE_URL } from "../api";
 
 export const isNativeApp = Capacitor.isNativePlatform();
 
@@ -56,8 +57,36 @@ export function takeGoogleVerifier() {
 }
 
 /** Android back button and the sign-in return link. Runs once per page load. */
+// Fired when the server says this version is too old (HTTP 426); the
+// UpdatePrompt then shows "Update required".
+export const UPDATE_REQUIRED_EVENT = "dwjd:update-required";
+
+// Every request to the DWJD server says which app and version sent it, so the
+// server can turn away versions whose time to update is over.
+function tagServerRequests() {
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === "string" ? input : input?.url || String(input);
+    if (!url.startsWith(BASE_URL)) return nativeFetch(input, init);
+
+    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+    headers.set("X-DWJD-App", APP_VARIANT);
+    headers.set("X-DWJD-App-Version", APP_VERSION);
+    const response = await nativeFetch(input, { ...init, headers });
+
+    if (response.status === 426) {
+      response.clone().json()
+        .then((data) => window.dispatchEvent(new CustomEvent(UPDATE_REQUIRED_EVENT, { detail: data })))
+        .catch(() => window.dispatchEvent(new CustomEvent(UPDATE_REQUIRED_EVENT, { detail: {} })));
+    }
+    return response;
+  };
+}
+
 export function initNativeApp() {
   if (!isNativeApp) return;
+
+  tagServerRequests();
 
   // Back goes to the previous screen; on the first screen it leaves the app.
   App.addListener("backButton", ({ canGoBack }) => {

@@ -48,12 +48,14 @@ GOOD TO KNOW
 - You can have DWJD and DWJD Rider on the same phone; they're separate apps.
 
 UPDATES
-When a newer version is ready, the app shows "Update available" a few
-seconds after you open it. Tap "Download update". When Chrome says "File
-downloaded", tap Open, and at "Update this app?" tap Update. (The first
-time, your phone may ask you to allow installs from Chrome, as in step 2.)
-It replaces the old version and keeps you signed in; you don't have to
-uninstall anything. A new file someone sends you installs the same way.
+Updates happen inside the app. When a newer version is ready, the app shows
+"Update available" a few seconds after you open it. Tap "Update now": the app
+downloads it, then tap Update when Android asks "Update this app?". The first
+time, Android asks you to allow installs from DWJD Rider: tap Allow, switch it on
+and go back; the update continues by itself. You stay signed in.
+
+Please update within a week. After that the old version stops working and
+shows "Update required" until you update.
 
 REMOVE THE APP
 Press and hold the DWJD Rider icon and tap Uninstall.

@@ -15,3 +15,6 @@ export const ACCOUNT_TYPE = IS_RIDER_APP ? "rider" : "user";
 export const WRONG_APP_MESSAGE = IS_RIDER_APP
   ? "This app is for DWJD riders. Donors use the DWJD app or dwjd.online."
   : "Rider accounts use the DWJD Rider app now. Please sign in there.";
+
+// This build's version (package.json "version", fixed at build time).
+export const APP_VERSION = import.meta.env.VITE_APP_VERSION || "0.0.0";
