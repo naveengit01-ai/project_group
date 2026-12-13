@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { verifyOtp, resendOtp } from "../api";
 import { PageLoader } from "../NetworkStatus"; // same import Signup uses; adjust if your path differs
+import { APP_NAME, APP_TAGLINE, IS_RIDER_APP } from "../lib/variant";
+import BrandMark from "../components/BrandMark";
 
 const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
@@ -24,9 +26,8 @@ const CSS = `
 
 /* BRAND */
 .vo-brand{display:flex;align-items:center;gap:12px;margin-bottom:24px}
-.vo-logo{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-size:23px;
-  background:#141414;border:1px solid #262626;
-  box-shadow:0 10px 30px -8px rgba(34,197,94,0.20),inset 0 1px 0 rgba(255,255,255,0)}
+.vo-logo{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;
+  box-shadow:0 10px 30px -8px rgba(0,0,0,0.5)}
 .vo-brand b{display:block;font-size:20px;font-weight:800;letter-spacing:-.01em}
 .vo-brand small{display:block;margin-top:3px;font-size:10px;letter-spacing:.16em;color:#a3a3a3}
 
@@ -118,6 +119,10 @@ export default function VerifyOtp({ email: propEmail }) {
       localStorage.setItem("verifyEmail", propEmail);
     } else if (storedEmail) {
       setEmail(storedEmail);
+    } else if (IS_RIDER_APP) {
+      // The rider app has no sign-up: riders apply and are approved.
+      alert("Email missing. Please sign in again.");
+      navigate("/login");
     } else {
       alert("Email missing. Please sign up again.");
       navigate("/signup");
@@ -231,11 +236,11 @@ export default function VerifyOtp({ email: propEmail }) {
               animate={reduceMotion ? undefined : { y: [0, -4, 0] }}
               transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
             >
-              🌱
+              <BrandMark size={48} radius={16} />
             </motion.div>
             <div>
-              <b>DWJD</b>
-              <small>DON'T WASTE · JUST DONATE</small>
+              <b>{APP_NAME}</b>
+              <small>{APP_TAGLINE}</small>
             </div>
           </motion.div>
 

@@ -3,14 +3,20 @@ apply plugin: 'com.android.application'
 // The app version has one source: "version" in package.json (e.g. 1.0.0).
 // versionCode must grow with every release or phones refuse the update:
 // 1.0.0 -> 10000, 1.0.1 -> 10001, 1.2.0 -> 10200.
-def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version as String
+// Plain Java classes only: VS Code's Gradle extension can't see Groovy's JSON
+// parser or GradleException and marks this file as broken if they're used.
+def versionMatch = file('../../package.json').text =~ /"version"\s*:\s*"([^"]*)"/
+if (!versionMatch.find()) {
+    throw new IllegalStateException('package.json has no "version"')
+}
+def appVersion = versionMatch.group(1)
 def versionParts = appVersion.tokenize('.')
 if (versionParts.size() != 3 || !versionParts.every { it.isInteger() }) {
-    throw new GradleException("package.json version must look like 1.2.3, not '${appVersion}'")
+    throw new IllegalStateException("package.json version must look like 1.2.3, not '${appVersion}'")
 }
 def (vMajor, vMinor, vPatch) = versionParts.collect { it as int }
 if (vMinor > 99 || vPatch > 99) {
-    throw new GradleException("Keep minor and patch at 99 or below (version ${appVersion})")
+    throw new IllegalStateException("Keep minor and patch at 99 or below (version ${appVersion})")
 }
 
 // Release signing key. android/keystore.properties (not in git) says where it
@@ -36,6 +42,24 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Two apps from the same code (scripts/build-apk.ps1 builds them one after
+    // the other, each from its own web build):
+    //   user  -> "DWJD", for donors (online.dwjd.app; never change it, or
+    //            installed copies can't update)
+    //   rider -> "DWJD Rider", for riders (online.dwjd.rider). Its name, sign-in
+    //            link scheme and icons are in src/rider/res, its camera
+    //            permission in src/rider/AndroidManifest.xml.
+    flavorDimensions "app"
+    productFlavors {
+        user {
+            dimension "app"
+            applicationId "online.dwjd.app"
+        }
+        rider {
+            dimension "app"
+            applicationId "online.dwjd.rider"
         }
     }
     signingConfigs {

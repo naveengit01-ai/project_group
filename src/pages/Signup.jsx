@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { signup } from "../api";
 import { PageLoader } from "../NetworkStatus";
+import BrandMark from "../components/BrandMark";
 
 
 
@@ -47,9 +48,8 @@ const CSS = `
 .sg-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:none}
 
 .sg-brand{display:flex;align-items:center;gap:12px;margin-bottom:26px}
-.sg-logo{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-size:23px;
-  background:#141414;border:1px solid #262626;
-  box-shadow:0 10px 30px -8px rgba(34,197,94,0.20),inset 0 1px 0 rgba(255,255,255,0)}
+.sg-logo{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;
+  box-shadow:0 10px 30px -8px rgba(0,0,0,0.5)}
 .sg-brand b{display:block;font-size:20px;font-weight:800;letter-spacing:-.01em}
 .sg-brand small{display:block;margin-top:3px;font-size:10px;letter-spacing:.16em;color:#a3a3a3}
 .sg-eyebrow{font-size:11px;font-weight:800;letter-spacing:.16em;color:#4ade80}
@@ -649,7 +649,7 @@ export default function Signup({ setEmail }) {
               animate={reduceMotion ? undefined : { y: [0, -4, 0] }}
               transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
             >
-              🌱
+              <BrandMark size={48} radius={16} />
             </motion.div>
             <div>
               <b>DWJD</b>

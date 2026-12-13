@@ -105,7 +105,7 @@ flowchart LR
     U -. place search from browser .-> OSM
 ```
 
-- **One API** serves the donor/rider site, the Android app and the Organization desktop app. All three authenticate with JWTs.
+- **One API** serves the donor website, the two Android apps (DWJD for donors, DWJD Rider for riders) and the Organization desktop app. All of them authenticate with JWTs.
 - **Socket.IO** runs on the same server for live rider tracking and instant "new pickup" notifications.
 - **Cron jobs** run in the same process (promotion media cleanup, scheduled greeting emails).
 - Care-home search runs **in the browser first** (free map servers often block cloud IPs) and falls back to the API's `/nearby/facilities`.
@@ -137,7 +137,7 @@ A small optional **Python FastAPI service** (`LLM_MODEL/`) also exists. The live
 
 | Repo | Contents |
 |---|---|
-| `project_group` | User site (donors and riders) + Android project |
+| `project_group` | Donor website (dwjd.online) and the two Android apps built from the same code: DWJD (donors) and DWJD Rider (riders) |
 | `back-end-project-group` | API, Socket.IO, jobs, Python LLM service |
 | `DWJD-ORGANIZATION-DESKTOP` (local folder) | Organization desktop app for admins and the GM (replaced the `Admin_ORG` web portal) |
 
@@ -163,7 +163,7 @@ LLM_MODEL/                Python FastAPI service + knowledge.txt
 
 ```
 src/
-  App.jsx                 routes
+  App.jsx                 routes (each app's own set)
   Opening_page.jsx        public landing page
   pages/
     Login, Signup, VerifyOtp, AuthCallback, Privacy, Wishes, Ai_Bot, Afterlogin (app shell)
@@ -171,12 +171,13 @@ src/
     Navbar/Donate/        Donations_Type (home), Food, Cloths, Other, MoneyDonate, Near_orphanages, TrackDonation, my_requests
     Navbar/Pickup/        Users_requests (pickup list), ActiveRide, My_rides
     Navbar/Profile/       Myprofile, Edit
-  components/             LiveMap, NearbyRiders, DestinationPicker, DeliveryProofSheet, OfficeMap, …
+  components/             LiveMap, NearbyRiders, DestinationPicker, DeliveryProofSheet, OfficeMap, BrandMark (logo), …
   hooks/                  auth guards (ProtectedRoute, GuestOnly, DonorOnly, RiderOnly, NoActiveDonation)
-  lib/                    geo, osm (place search), realtime (socket), contact details
+  lib/                    variant (which app), brandMarks (logos), native (Android glue), geo, osm (place search), realtime (socket), contact details
   api.js                  BASE_URL, auth headers, fetch helpers
-android/                  Capacitor Android project
-assets/                   app icon + splash sources
+android/                  Capacitor Android project (flavors user = DWJD, rider = DWJD Rider)
+assets/user, assets/rider icon + splash sources of each app (made by scripts/make-app-icons.js)
+scripts/                  build-apk.ps1 (signed APKs), make-app-icons.js, testers' install notes
 ```
 
 ### Organization desktop app (`DWJD-ORGANIZATION-DESKTOP`)
@@ -201,11 +202,16 @@ build/publish.ps1                      runs the tests, publishes, builds the ins
 | **Admin** | Staff created by the GM | Dashboard overview, plus assigned *responsibilities*: `create_rider` (rider applications and accounts), `create_promotion` (sponsor ads) |
 | **GM** (General Manager) | Owner | Everything: manage admins, block users, live operations map, reports and CSV exports, occasion donation review |
 
+**Which app**
+
+Donors use dwjd.online and the DWJD app; riders use the DWJD Rider app only. Each signs in its own kind of account: the other kind is refused (`account_type_mismatch`), and a saved session of the wrong kind (from before the apps were split) is signed out with a note saying which app to use.
+
 **Becoming a rider**
 
-1. Public form at `/become-rider` → email check (`/rider/verify-email`) → application (`/rider/request-account`).
-2. An admin with `create_rider` reviews it (`pending → under_review → approved/rejected`) and creates the account (`account_created`). The rider gets login details by email.
-3. Admins can also create riders directly (`/admin/create-rider`). Riders who sign up themselves stay blocked until `is_rider_approved` is set.
+1. In the DWJD Rider app: "Apply to ride" (`/become-rider`) → email check (`/rider/verify-email`) → application (`/rider/request-account`).
+2. An admin with `create_rider` reviews it (`pending → under_review → approved/rejected`) and creates the account (`account_created`). The rider gets login details by email and signs in to the DWJD Rider app. A donor account with the same email is turned into the rider account (and no longer signs in to DWJD).
+3. Admins can also create riders directly (`/admin/create-rider`).
+4. Rider accounts only come from an approval: Google sign-in never creates one (it answers `no_rider_account`, "apply first"). An unapproved rider account made by Google sign-in before that rule can still apply, and approving the application approves it.
 
 **New admins** get a temporary password and must change it before doing anything else.
 
@@ -229,18 +235,18 @@ build/publish.ps1                      runs the tests, publishes, builds the ins
 
 Only **one item donation can be active** at a time per donor.
 
-### Riders
+### Riders (DWJD Rider app)
 
 | Feature | Where | Notes |
 |---|---|---|
-| Pickup list | `/afterlogin/pickup/requests` | Open donations, nearest first, live updates; donor's phone hidden until accepted; donor-chosen destination shown |
+| Pickup list | `/afterlogin/pickup/requests` (the app's home) | Open donations, nearest first, live updates; donor's phone hidden until accepted; donor-chosen destination shown |
 | Active ride | `/afterlogin/pickup/active` | Navigate to donor → enter pickup code → choose or follow destination → hand-over photo |
 | Release / report | active ride | Release a ride back to the pool, or report a problem (spoiled food, wrong items, donor unreachable…) which cancels it and warns future riders |
 | My rides | `/afterlogin/pickup/my-rides` | Ride history |
 
 ### Public pages
 
-`/` landing page (mission, how it works, developer, contact, map), `/become-rider`, `/promotion-request` (sponsor form), `/wishes/:token` (greeting page for occasion recipients), `/privacy` (privacy policy and account deletion).
+`/` landing page (mission, how it works, developer, contact, map), `/promotion-request` (sponsor form), `/wishes/:token` (greeting page for occasion recipients), `/privacy` (privacy policy and account deletion). The DWJD Rider app has `/login`, `/become-rider` ("Apply to ride") and `/privacy`.
 
 ### Organization desktop app
 
@@ -363,8 +369,8 @@ Base URL: `https://back-end-project-group.onrender.com`. Authenticated routes ne
 | POST | `/resend-otp` | Public | Resend code (60 s cooldown) |
 | POST | `/login` | Public | Email + password → JWT |
 | POST | `/forgot-password` · `/reset-password` | Public | Password reset by emailed code |
-| GET | `/auth/google` | Public | Start Google sign-in (`?user_type=user\|rider`; the Android app adds `&client=app&code_challenge=…`) |
-| GET | `/oauth2callback` | Public | Google callback → redirects with a one-time code (to the website, or to `online.dwjd.app://auth/callback` for the app) |
+| GET | `/auth/google` | Public | Start Google sign-in (`?user_type=user\|rider`; the apps add `&client=app` (DWJD) or `&client=rider-app` (DWJD Rider), and `&code_challenge=…`) |
+| GET | `/oauth2callback` | Public | Google callback → redirects with a one-time code (to the website, or to `online.dwjd.app://auth/callback` / `online.dwjd.rider://auth/callback` for the apps). Never creates a rider account (`google_error=no_rider_account`) |
 | POST | `/auth/google/exchange` | Public | Exchange the one-time code for a JWT (`{ code }`; app sign-ins also send `code_verifier`) |
 | GET | `/auth/me` · `/me` | User | Current profile |
 | PUT | `/update-profile` | User | Change name / phone |
@@ -427,7 +433,7 @@ Base URL: `https://back-end-project-group.onrender.com`. Authenticated routes ne
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| GET | `/releases/android/latest` | Public | Newest published APK: `{ version, download_url, size, published_at }`, or `version: null` if none (cached 5 min) |
+| GET | `/releases/android/latest?app=user\|rider` | Public | Newest published APK of DWJD (`user`, the default) or DWJD Rider: `{ app, version, download_url, size, published_at }`, or `version: null` if none (cached 5 min) |
 
 ### Admin
 
@@ -512,10 +518,12 @@ npm install
 cp .env.example .env        # fill in at least MONGO_URI and JWT_SECRET
 npm start                   # http://localhost:5000
 
-# User site
+# Donor website (and the DWJD app's screens)
 cd project_group
 npm install
 npm run dev                 # http://localhost:5173
+# the DWJD Rider app's screens instead (PowerShell: $env:VITE_APP_VARIANT='rider'; npm run dev)
+VITE_APP_VARIANT=rider npm run dev
 
 # Organization desktop app (Windows)
 cd DWJD-ORGANIZATION-DESKTOP
@@ -531,7 +539,7 @@ dotnet run --project src/DWJD.Organization.Desktop
 | Part | Host | How |
 |---|---|---|
 | API | Render (Web Service) | Auto-deploys from `main`; start command `npm start`; set the env vars above. Free instances sleep when idle, so the first request can take ~30 s |
-| User site | Vercel | Auto-deploys from `main`; `vercel.json` rewrites all paths to `index.html` and sets security headers |
+| Donor website | Vercel | Auto-deploys from `main`; `vercel.json` rewrites all paths to `index.html` and sets security headers. Builds without `VITE_APP_VARIANT`, so it's the donor version |
 | Organization desktop app | Windows installer | `build/publish.ps1` builds `DWJD-Organization-Setup-<version>.exe`; send it to admins. A newer version installs over the old one |
 | Database | MongoDB Atlas | Allow Render's outbound IPs (or 0.0.0.0/0 with a strong password) |
 | Razorpay webhook | Razorpay dashboard | `https://<api>/webhooks/razorpay` with `RAZORPAY_WEBHOOK_SECRET` |
@@ -539,47 +547,63 @@ dotnet run --project src/DWJD.Organization.Desktop
 
 ---
 
-## 17. Android app
+## 17. Android apps
 
-The Android app is the user site packaged with **Capacitor** (`appId: online.dwjd.app`, web assets from `dist/`). Inside the app the page origin is `https://localhost`, which the API allows.
+Two apps are built from this project with **Capacitor**. They share all the code: a build-time switch, `VITE_APP_VARIANT` (`src/lib/variant.js`, `vite.config.js`), decides which screens a build has, and Android **product flavors** (`android/app/build.gradle`) give each app its own name, ID and icons.
+
+| | DWJD | DWJD Rider |
+|---|---|---|
+| For | donors (the same as dwjd.online) | riders |
+| `VITE_APP_VARIANT` | `user` (default) | `rider` |
+| Flavor / application ID | `user` / `online.dwjd.app` | `rider` / `online.dwjd.rider` |
+| Screens | landing, sign-up, donations, tracking, profile | sign-in, Apply to ride, pickups, active ride, my rides, profile |
+| Signs in | donor accounts | approved rider accounts |
+| Google sign-in returns on | `online.dwjd.app://auth/callback` | `online.dwjd.rider://auth/callback` |
+| Logo | white leaf-heart on green | white delivery scooter on blue |
+
+- Never change `online.dwjd.app`: phones only update an app with the same ID and signing key.
+- Inside both apps the page origin is `https://localhost`, which the API allows. `capacitor.config.json` says `online.dwjd.app`; the real ID comes from the flavor.
+- DWJD Rider's name and sign-in link scheme are in `android/app/src/rider/res/values/strings.xml`, its icons in `src/rider/res` and its camera permission in `src/rider/AndroidManifest.xml`. These add to or replace what's in `src/main`.
+- Each web build writes `app-variant.txt` (`user` or `rider`) into `dist/`; the build script checks each APK carries the right one.
 
 ```bash
 cd project_group
-npm run android:sync        # vite build + cap sync android
-npm run android:open        # open in Android Studio
-# or build a debug APK from the command line:
-cd android && ./gradlew assembleDebug
+npm run android:sync        # DWJD web build + cap sync android
+npm run android:open        # open in Android Studio (choose the userDebug or riderDebug build variant)
+# or build a debug APK from the command line, after a web build + cap sync of the same app:
+cd android && ./gradlew assembleUserDebug     # DWJD; assembleRiderDebug for DWJD Rider
 ```
 
-- Permissions: fine/coarse location (live tracking, GPS pickup, delivery proof) and camera (delivery photo).
-- Icons and splash screens are generated from `assets/` with `npx capacitor-assets generate --android`.
+- Permissions: fine/coarse location in both apps (nearby riders and places, live tracking, GPS pickup, delivery proof); camera in DWJD Rider only (application photo, delivery photo).
+- **Logos** are drawn in `src/lib/brandMarks.js`, which the screens also use (`components/BrandMark.jsx`). After changing one, run `node scripts/make-app-icons.js`: it draws `assets/user/` and `assets/rider/`, turns them into Android icons and splash screens with `@capacitor/assets` (DWJD's into `src/main/res`, DWJD Rider's into `src/rider/res`) and writes the website's `public/favicon.svg`. Don't run `capacitor-assets generate` by hand: it writes only to `src/main/res`.
+- The Android 12+ launch screen shows the app icon on the app's dark background (`windowSplashScreenBackground` in `styles.xml`).
 - Gradle 9.2 is used so it builds with Android Studio's bundled Java 25.
 - Native plugins: `@capacitor/app` (back button: back goes to the previous screen, and on the first screen it leaves the app) and `@capacitor/browser` (Google sign-in tab). The glue is in `src/lib/native.js`.
 - `@capacitor/cli` stays on 8.x while this PC has Node 22: CLI 9 needs Node 24. After installing Node 24, move it to the same 9.x as `@capacitor/core`.
 
-**Google sign-in in the app**
+**Google sign-in in the apps**
 
-Google blocks sign-in inside app web views, so the app opens `/auth/google?client=app&code_challenge=…` in a browser tab. The backend ends that sign-in at `online.dwjd.app://auth/callback?code=…` instead of the website. Android hands that link to the app (intent filter in `AndroidManifest.xml`), and the app redeems the code at `/auth/google/exchange` together with its `code_verifier` (PKCE, S256). A code from an app sign-in can't be redeemed without that secret. Website sign-ins are unchanged.
+Google blocks sign-in inside app web views, so each app opens `/auth/google?client=app` (DWJD) or `?client=rider-app` (DWJD Rider), with `&code_challenge=…`, in a browser tab. The backend ends that sign-in at the app's own link, `online.dwjd.app://auth/callback?code=…` or `online.dwjd.rider://auth/callback?code=…`, instead of the website. Android hands that link to the app (intent filter in `AndroidManifest.xml`; the scheme is `custom_url_scheme` in each app's `strings.xml`), and the app redeems the code at `/auth/google/exchange` together with its `code_verifier` (PKCE, S256). A code from an app sign-in can't be redeemed without that secret. Website sign-ins are unchanged.
 
-**Releases for testers (signed APK)**
+**Releases for testers (signed APKs)**
 
-1. Raise `"version"` in `package.json` (1.0.0 → 1.0.1 for fixes, 1.1.0 for features). The Android versionCode is derived from it (`1.2.3` → 10203) and must grow, or phones refuse the update.
-2. Run `npm run android:release`. It builds the web app, syncs, builds the release APK with Gradle, checks the signature and version, and publishes the APK to Google Drive. The result is `artifacts/DWJD-<version>/`: the APK, `How to install.txt` for testers (template in `scripts/`), `SHA256SUMS.txt` and `Download link.txt`. `npm run android:apk` does the same without publishing.
-3. Everyone who has the app gets an "Update available" card for the new version (see below). New testers get the link from `Download link.txt` and the install notes. A new version installs over the old one and keeps their data.
+1. Raise `"version"` in `package.json` (1.0.0 → 1.0.1 for fixes, 1.1.0 for features). Both apps get it. The Android versionCode is derived from it (`1.2.3` → 10203) and must grow, or phones refuse the update.
+2. Run `npm run android:release`. For each app (DWJD Rider first, then DWJD, so what's left in `dist/` is the donor build) it builds the web app with that app's `VITE_APP_VARIANT`, syncs, builds that flavor's release APK with Gradle, checks the package, name, version, signature and web build inside, and publishes the APK to Google Drive. The results are `artifacts/DWJD-<version>/` and `artifacts/DWJD-Rider-<version>/`, each with the APK, `How to install.txt` for testers (templates in `scripts/`: `How to install.txt` and `How to install - Rider.txt`), `SHA256SUMS.txt` and `Download link.txt`. `npm run android:apk` does the same without publishing; add `-- -App user` or `-- -App rider` for one app.
+3. Everyone who has an app gets an "Update available" card for that app's new version (see below). New testers get the link from `Download link.txt` and the install notes. A new version installs over the old one and keeps their data.
 
 **How updates reach installed apps**
 
-- Publishing runs the backend's `scripts/publish-android-release.js` (it needs the backend's `.env`; the build looks for `back-end-project-group` next to this project, or pass `-BackendDir`). It uploads the APK with the backend's Drive account to the Drive folder "DWJD Android releases", tags it with its version (app properties `dwjdAndroidRelease` and `version`) and lets anyone with the link download it. Publishing a version again replaces its file and keeps the link.
-- `GET /releases/android/latest` returns the newest tagged version and a direct download link (`drive.usercontent.google.com/download?…&confirm=t`, which skips Drive's "can't scan this file for viruses" page). The answer is cached for 5 minutes. To withdraw a release, move its file to the Drive bin.
-- `src/components/UpdatePrompt.jsx` asks a few seconds after the app starts and each time the person returns to it (it reuses an answer for 30 minutes). When the server has a newer version than the installed one, it shows the card. "Download update" opens the link in a browser tab, Chrome downloads the APK, and Android installs it over the old one. "Later" hides the card until the app is next started.
+- Publishing runs the backend's `scripts/publish-android-release.js <apk> <version> <user|rider>` (it needs the backend's `.env`; the build looks for `back-end-project-group` next to this project, or pass `-BackendDir`). It uploads the APK with the backend's Drive account to the Drive folder "DWJD Android releases", tags it with its version and app (app properties `dwjdAndroidRelease`, `version` and `app`; a file without `app` counts as DWJD) and lets anyone with the link download it. Publishing a version of an app again replaces its file and keeps the link.
+- `GET /releases/android/latest?app=user|rider` returns that app's newest tagged version (DWJD when `app` is missing, which is what DWJD 1.0.0 asks) and a direct download link (`drive.usercontent.google.com/download?…&confirm=t`, which skips Drive's "can't scan this file for viruses" page). The answer is cached for 5 minutes. To withdraw a release, move its file to the Drive bin.
+- `src/components/UpdatePrompt.jsx` asks about its own app a few seconds after the app starts and each time the person returns to it (it reuses an answer for 30 minutes). When the server has a newer version than the installed one, it shows the card. "Download update" opens the link in a browser tab, Chrome downloads the APK, and Android installs it over the old one. "Later" hides the card until the app is next started.
 
-Every release is signed with the same key: `D:\DWJD\_signing\dwjd-android-release.jks`. `android/keystore.properties` (git-ignored) points to it. Keep two backups of the `_signing` folder. If the key is lost, testers must uninstall before they can install a newer version. Earlier debug builds were signed with a different (debug) key, so anyone who has one must uninstall it once before installing 1.0.0.
+Every release of both apps is signed with the same key: `D:\DWJD\_signing\dwjd-android-release.jks`. `android/keystore.properties` (git-ignored) points to it. Keep two backups of the `_signing` folder. If the key is lost, testers must uninstall before they can install a newer version. Earlier debug builds were signed with a different (debug) key, so anyone who has one must uninstall it once before installing 1.0.0.
 
 **Publishing to Google Play**
 
 1. Use the same release key as the upload key (Play App Signing), or create a separate upload key. Keep keys out of git: `*.jks`, `*.keystore` and `keystore.properties` are ignored.
-2. Build a signed release bundle: `cd android && ./gradlew bundleRelease` (signed from `keystore.properties`).
-3. In Play Console: app listing, `playstore-icon-512.png`, screenshots, content rating, data-safety form (location, photos, personal info), and the privacy policy URL `https://www.dwjd.online/privacy` (account deletion: `/privacy#delete-account`).
+2. They are two Play listings: DWJD (`online.dwjd.app`) and DWJD Rider (`online.dwjd.rider`). Build each signed bundle right after that app's web build and `cap sync`: `cd android && ./gradlew bundleUserRelease` or `bundleRiderRelease` (signed from `keystore.properties`).
+3. In Play Console, for each: app listing, `assets/user/playstore-icon-512.png` or `assets/rider/playstore-icon-512.png`, screenshots, content rating, data-safety form (location, photos, personal info; camera for DWJD Rider), and the privacy policy URL `https://www.dwjd.online/privacy` (account deletion: `/privacy#delete-account`).
 4. New personal developer accounts must run a closed test with at least 12 testers for 14 days before production.
 
 ---
@@ -595,7 +619,9 @@ Every release is signed with the same key: `D:\DWJD\_signing\dwjd-android-releas
 | Payments blocked | `RAZORPAY_MODE=test` with a live key (or the reverse) — use matching keys |
 | Delivery rejected "too far" | Photo must be taken at the destination within 500 m; turn on precise location |
 | Vite build error `html-inline-proxy … index.html?html-proxy` on Windows | Intermittent drive-letter case issue; run the build again |
-| Gradle "Unsupported class file major version" | Use the Gradle wrapper in the repo (9.2) with Android Studio's JBR |
+| Gradle "Unsupported class file major version" | Use the Gradle wrapper in the repo (9.2) with Android Studio's JBR (set `JAVA_HOME` to it; the build script does) |
+| "Rider accounts use the DWJD Rider app now" / "This app is for DWJD riders" | The account belongs in the other app: riders sign in to DWJD Rider, donors to DWJD or dwjd.online |
+| Rider app's Google sign-in: "isn't a DWJD rider yet" | No rider account has that email: apply in the app, or sign in with the email the approval was sent to |
 
 ---
 

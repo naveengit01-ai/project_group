@@ -1,9 +1,11 @@
 import { BASE_URL } from "../api";
 import { isNativeApp, openGoogleSignIn } from "../lib/native";
+import { ACCOUNT_TYPE, APP_NAME, APP_TAGLINE, IS_RIDER_APP, WRONG_APP_MESSAGE } from "../lib/variant";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { PageLoader } from "../NetworkStatus";
+import BrandMark from "../components/BrandMark";
 
 
 
@@ -11,22 +13,37 @@ const GOOGLE_ERRORS = {
   cancelled: "Google sign-in was cancelled.",
   invalid_state: "Your Google sign-in session expired. Please try again.",
   verification_failed: "Google account verification failed.",
-  account_type_mismatch: "This Google account is registered with a different account type.",
+  account_type_mismatch: WRONG_APP_MESSAGE,
+  no_rider_account: "This Google account isn't a DWJD rider yet. Apply to ride first.",
   account_conflict: "This Google account is linked to another account.",
   account_inactive: "Your account is inactive. Please contact support.",
   authentication_failed: "Google sign-in failed. Please try again.",
 };
 
-const POINTS = [
-  { icon: "🍲", text: "Rescue surplus food" },
-  { icon: "🤝", text: "Support your community" },
-  { icon: "🌍", text: "Make every meal matter" },
-];
-
-const ROLES = [
-  { value: "user", label: "🙋 User" },
-  { value: "rider", label: "🏍️ Rider" },
-];
+// The side panel on wide screens, in each app's words.
+const STORY = IS_RIDER_APP
+  ? {
+      eyebrow: "PICK UP. DELIVER. FEED SOMEONE.",
+      title: "Every ride",
+      accent: "feeds someone.",
+      text: "Collect surplus food from donors near you and deliver it to people who need it. Your ride turns waste into a meal.",
+      points: [
+        { icon: "🛵", text: "Find pickups near you" },
+        { icon: "🧭", text: "Navigate to every stop" },
+        { icon: "📸", text: "Prove each hand-over" },
+      ],
+    }
+  : {
+      eyebrow: "GOOD FOOD. GOOD PEOPLE. BETTER PLANET.",
+      title: "Small actions.",
+      accent: "Big impact.",
+      text: "Join a community that connects surplus food with people who need it. Every donation is a step towards a world with less waste.",
+      points: [
+        { icon: "🍲", text: "Rescue surplus food" },
+        { icon: "🤝", text: "Support your community" },
+        { icon: "🌍", text: "Make every meal matter" },
+      ],
+    };
 
 const CSS = `
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
@@ -42,9 +59,8 @@ const CSS = `
 
 .lg-story{padding:20px 0}
 .lg-brand{display:flex;align-items:center;gap:12px;margin-bottom:54px}
-.lg-logo{width:50px;height:50px;border-radius:16px;display:grid;place-items:center;font-size:24px;
-  background:#141414;border:1px solid #262626;
-  box-shadow:0 10px 30px -8px rgba(34,197,94,0.20),inset 0 1px 0 rgba(255,255,255,0)}
+.lg-logo{width:50px;height:50px;border-radius:16px;display:grid;place-items:center;
+  box-shadow:0 10px 30px -8px rgba(0,0,0,0.5)}
 .lg-brand b{display:block;font-size:21px;font-weight:800}
 .lg-brand small{display:block;margin-top:3px;font-size:10px;letter-spacing:.16em;color:#a3a3a3}
 .lg-eyebrow{font-size:11px;font-weight:800;letter-spacing:.16em;color:#4ade80}
@@ -70,14 +86,10 @@ const CSS = `
 .lg-muted{margin:0 0 24px;color:#a3a3a3;font-size:13px;line-height:1.7}
 .lg-label{display:block;margin:0 0 8px;font-size:13px;font-weight:700;color:#d4d4d4}
 
-.lg-role{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:20px;border-radius:15px;
-  background:#141414;border:1px solid #262626}
-.lg-role button{position:relative;border:0;border-radius:11px;padding:12px;background:none;color:#a3a3a3;font:700 14px 'DM Sans',sans-serif;
-  cursor:pointer;transition:color .25s}
-.lg-role button.on{color:#f5f5f5}
-.lg-role button:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(34,197,94,0.16)}
-.lg-role .pill{position:absolute;inset:0;border-radius:11px;background:#16a34a;box-shadow:0 8px 20px -8px rgba(34,197,94,0.24)}
-.lg-role span{position:relative}
+/* Logo on the card: phones, where the side panel is hidden */
+.lg-card-brand{display:none;align-items:center;gap:11px;margin-bottom:20px}
+.lg-card-brand b{display:block;font-size:17px;font-weight:800}
+.lg-card-brand small{display:block;margin-top:2px;font-size:9px;letter-spacing:.16em;color:#a3a3a3}
 
 .lg-field{margin-bottom:16px}
 .lg-wrap{position:relative}
@@ -132,7 +144,7 @@ const CSS = `
 .lg-actions .lg-btn{flex:1}
 .lg-otp{letter-spacing:.5em;text-align:center;font-size:20px;font-weight:800}
 
-@media(max-width:860px){.lg-layout{max-width:470px;grid-template-columns:1fr;gap:20px}.lg-story{display:none}}
+@media(max-width:860px){.lg-layout{max-width:470px;grid-template-columns:1fr;gap:20px}.lg-story{display:none}.lg-card-brand{display:flex}}
 @media(max-width:480px){.lg-page{padding:18px 12px}}
 `;
 
@@ -180,7 +192,6 @@ export default function Login() {
   const [form, setForm] = useState({
     email: "",
     password: "",
-    user_type: "user",
   });
 
   const [loading, setLoading] = useState(false);
@@ -217,6 +228,15 @@ export default function Login() {
       setError("Your session expired. Please sign in again.");
     }
   }, [searchParams]);
+
+  // Signed out for being in the wrong app (hooks/ProtectedRoute.jsx).
+  useEffect(() => {
+    if (!searchParams.get("wrong_app")) return;
+    setError(WRONG_APP_MESSAGE);
+    const updatedParams = new URLSearchParams(searchParams);
+    updatedParams.delete("wrong_app");
+    setSearchParams(updatedParams, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     const googleError = searchParams.get("google_error");
@@ -272,7 +292,7 @@ export default function Login() {
         body: JSON.stringify({
           email,
           password: form.password,
-          user_type: form.user_type,
+          user_type: ACCOUNT_TYPE,
         }),
       });
 
@@ -296,11 +316,16 @@ export default function Login() {
         return;
       }
 
+      if (data.status === "account_type_mismatch") {
+        setError(WRONG_APP_MESSAGE);
+        return;
+      }
+
       setError(
         data.message ||
           (data.status === "account_inactive"
             ? "Your account is inactive."
-            : "Invalid email, password, or account type.")
+            : "Invalid email or password.")
       );
     } catch (err) {
       console.error("Login error:", err);
@@ -316,7 +341,7 @@ export default function Login() {
     setSuccess("");
     setGoogleLoading(true);
 
-    const authUrl = `${BASE_URL}/auth/google?user_type=${encodeURIComponent(form.user_type)}`;
+    const authUrl = `${BASE_URL}/auth/google?user_type=${ACCOUNT_TYPE}`;
 
     if (!isNativeApp) {
       window.location.assign(authUrl);
@@ -534,29 +559,26 @@ export default function Login() {
                 animate={reduceMotion ? undefined : { y: [0, -4, 0] }}
                 transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
               >
-                🌱
+                <BrandMark size={50} radius={16} />
               </motion.div>
               <div>
-                <b>DWJD</b>
-                <small>DON'T WASTE · JUST DONATE</small>
+                <b>{APP_NAME}</b>
+                <small>{APP_TAGLINE}</small>
               </div>
             </motion.div>
 
             <motion.div {...rise(1)}>
-              <div className="lg-eyebrow">GOOD FOOD. GOOD PEOPLE. BETTER PLANET.</div>
+              <div className="lg-eyebrow">{STORY.eyebrow}</div>
               <h1>
-                Small actions.
+                {STORY.title}
                 <br />
-                <span>Big impact.</span>
+                <span>{STORY.accent}</span>
               </h1>
-              <p>
-                Join a community that connects surplus food with people who need it. Every donation
-                is a step towards a world with less waste.
-              </p>
+              <p>{STORY.text}</p>
             </motion.div>
 
             <div className="lg-points">
-              {POINTS.map((point, i) => (
+              {STORY.points.map((point, i) => (
                 <motion.div key={point.text} className="lg-point" {...rise(3 + i, 0)} initial={reduceMotion ? false : { opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }}>
                   <i>{point.icon}</i>
                   {point.text}
@@ -572,13 +594,23 @@ export default function Login() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.6, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
           >
+            <div className="lg-card-brand">
+              <BrandMark size={40} radius={12} />
+              <div>
+                <b>{APP_NAME}</b>
+                <small>{APP_TAGLINE}</small>
+              </div>
+            </div>
+
             <div className="lg-pill">
               <i /> Welcome back
             </div>
 
-            <h2>Sign in to DWJD</h2>
+            <h2>Sign in to {APP_NAME}</h2>
             <p className="lg-muted">
-              Continue your journey. A little help can make a big difference.
+              {IS_RIDER_APP
+                ? "Ready to ride? Sign in with your approved rider account."
+                : "Continue your journey. A little help can make a big difference."}
             </p>
 
             <AnimatePresence mode="wait">
@@ -591,39 +623,6 @@ export default function Login() {
             </AnimatePresence>
 
             <form onSubmit={handleLogin}>
-              <label className="lg-label" id="role-label">Continue as</label>
-
-              <LayoutGroup>
-                <div className="lg-role" role="radiogroup" aria-labelledby="role-label">
-                  {ROLES.map((role) => {
-                    const active = form.user_type === role.value;
-
-                    return (
-                      <button
-                        key={role.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        className={active ? "on" : ""}
-                        onClick={() => {
-                          setForm((p) => ({ ...p, user_type: role.value }));
-                          setError("");
-                        }}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="role-pill"
-                            className="pill"
-                            transition={reduceMotion ? { duration: 0 } : { type: "spring", damping: 30, stiffness: 400 }}
-                          />
-                        )}
-                        <span>{role.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </LayoutGroup>
-
               <div className="lg-field">
                 <label className="lg-label" htmlFor="login-email">Email address</label>
                 <input
@@ -681,12 +680,21 @@ export default function Login() {
               <b>G</b> Continue with Google
             </button>
 
-            <div className="lg-foot">
-              Don't have an account?
-              <button type="button" className="lg-link" onClick={() => navigate("/signup")}>
-                Create account
-              </button>
-            </div>
+            {IS_RIDER_APP ? (
+              <div className="lg-foot">
+                Not a rider yet?
+                <button type="button" className="lg-link" onClick={() => navigate("/become-rider")}>
+                  Apply to ride
+                </button>
+              </div>
+            ) : (
+              <div className="lg-foot">
+                Don't have an account?
+                <button type="button" className="lg-link" onClick={() => navigate("/signup")}>
+                  Create account
+                </button>
+              </div>
+            )}
           </motion.section>
         </div>
 

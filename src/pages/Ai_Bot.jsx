@@ -3,19 +3,29 @@ import { useState, useRef, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import { MessageCircle, X } from "lucide-react";
 import remarkGfm from "remark-gfm";
+import { IS_RIDER_APP } from "../lib/variant";
 
 
 
+// The DWJD Rider app talks about pickups and rides, the DWJD app about donating.
 const INITIAL_MESSAGE = {
   from: "bot",
-  text: "Hey there! 👋 I'm your DWJD food-saving sidekick. Ask me about donations, pickups, or how the platform works. Let's make a difference! 🤖💚",
+  text: IS_RIDER_APP
+    ? "Hey there! 👋 I'm your DWJD ride sidekick. Ask me about pickups, your rides, or how the platform works. Let's make a difference! 🤖💚"
+    : "Hey there! 👋 I'm your DWJD food-saving sidekick. Ask me about donations, pickups, or how the platform works. Let's make a difference! 🤖💚",
 };
 
-const QUICK_QUESTIONS = [
-  { icon: "🌱", text: "What is DWJD?" },
-  { icon: "🍱", text: "How can I donate food?" },
-  { icon: "🔗", text: "Give me the donation link" },
-];
+const QUICK_QUESTIONS = IS_RIDER_APP
+  ? [
+      { icon: "🌱", text: "What is DWJD?" },
+      { icon: "🛵", text: "How do pickups work?" },
+      { icon: "📋", text: "Show my rides" },
+    ]
+  : [
+      { icon: "🌱", text: "What is DWJD?" },
+      { icon: "🍱", text: "How can I donate food?" },
+      { icon: "🔗", text: "Give me the donation link" },
+    ];
 
 const BOT_MOODS = {
   idle: { emoji: "🤖", label: "Ready to help" },
@@ -2214,7 +2224,11 @@ export default function AI_Bot() {
         >
           <span className="dwjd-hint-wave">👋</span>
           <span>
-            Hi! Need help with <b>donations</b> or pickups?
+            {IS_RIDER_APP ? (
+              <>Hi! Need help with <b>pickups</b> or your rides?</>
+            ) : (
+              <>Hi! Need help with <b>donations</b> or pickups?</>
+            )}
           </span>
         </div>
       )}

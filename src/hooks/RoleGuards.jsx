@@ -9,10 +9,10 @@ export function RiderOnly({ children }) {
   return children;
 }
 
-/** Only donors (not riders) can create donations. */
+/** Only donors (not riders) can create donations. (Riders use the DWJD Rider app.) */
 export function DonorOnly({ children }) {
   const user = getUser();
-  if (user?.user_type === "rider") return <Navigate to="/afterlogin/pickup/requests" replace />;
+  if (user?.user_type === "rider") return <Navigate to="/afterlogin" replace />;
   return children;
 }
 

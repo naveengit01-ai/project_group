@@ -1,0 +1,63 @@
+DWJD Rider for Android - test version {VERSION}
+===============================================
+
+Thanks for riding with DWJD. DWJD Rider is the app for riders: it shows
+food donations waiting near you, guides you to the pickup and the drop, and
+records each hand-over. This version isn't on the Play Store yet, so your
+phone asks a few extra questions the first time. It takes about a minute.
+
+You need: an Android phone with Android 7.0 or newer, and internet.
+
+INSTALL
+1. Get the file DWJD-Rider-{VERSION}.apk onto your phone: open the download
+   link you were sent (or save the file from WhatsApp, Telegram or email).
+   - If a Google Drive page opens, tap Download, then "Download anyway"
+     (Drive can't check app files for viruses, so it always asks).
+   - Chrome may say "File might be harmful": tap "Download anyway".
+
+2. Tap the file to open it.
+   - If you see "For your security, your phone isn't allowed to install
+     unknown apps from this source": tap Settings, switch on "Allow from this
+     source", then go back. If the install screen doesn't come back by
+     itself, tap the file (or Chrome's "Open") again.
+
+3. Tap Install.
+   - If Google Play Protect warns you ("Unsafe app blocked", "App scan
+     recommended" or similar): tap "More details" and then "Install anyway"
+     (or "Install without scanning"). It warns about every app that doesn't
+     come from the Play Store.
+
+4. Tap Open. DWJD Rider is now on your home screen too (the blue scooter).
+   - Allow location when the app asks; it finds pickups near you and shows
+     the donor where you are during a delivery.
+   - Allow the camera too: it takes your photo when you apply and the
+     delivery photo at each hand-over.
+
+SIGNING IN
+- Already a DWJD rider? Sign in with your rider account. "Continue with
+  Google" works too, with the Google account of the same email: it opens a
+  Google page, you choose your account and come straight back to the app.
+- New? Tap "Apply to ride" on the sign-in screen, fill in your details and
+  take a photo. The DWJD team reviews it within 24 hours and emails you when
+  you're approved; then sign in.
+- Donor accounts don't work in this app: donors use the DWJD app.
+
+GOOD TO KNOW
+- The first time you open the app after a quiet spell it can take up to a
+  minute to load while the server wakes up. After that it's quick.
+- You can have DWJD and DWJD Rider on the same phone; they're separate apps.
+
+UPDATES
+When a newer version is ready, the app shows "Update available" a few
+seconds after you open it. Tap "Download update". When Chrome says "File
+downloaded", tap Open, and at "Update this app?" tap Update. (The first
+time, your phone may ask you to allow installs from Chrome, as in step 2.)
+It replaces the old version and keeps you signed in; you don't have to
+uninstall anything. A new file someone sends you installs the same way.
+
+REMOVE THE APP
+Press and hold the DWJD Rider icon and tap Uninstall.
+
+FOUND A PROBLEM?
+Send a screenshot and a line about what you were doing to the person who
+sent you the app.

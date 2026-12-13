@@ -44,8 +44,8 @@ const CSS = `
   box-shadow:0 30px 80px -20px rgba(0,0,0,0.40),inset 0 1px 0 rgba(255,255,255,0)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.pq-glass{background:#141414}}
 
-.pq-hero{position:relative;border-radius:28px;padding:clamp(24px,5vw,44px);margin-bottom:20px;overflow:hidden}
-.pq-hero::before,.pq-panel::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+.pq-hero{position:relative;isolation:isolate;border-radius:28px;padding:clamp(24px,5vw,44px);margin-bottom:20px;overflow:hidden}
+.pq-hero::before,.pq-panel::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
   background:#141414}
 .pq-badge{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:7px 14px;font-size:12px;font-weight:800;
   letter-spacing:.14em;text-transform:uppercase;color:#4ade80;background:rgba(34,197,94,.10);border:1px solid rgba(34,197,94,.35)}
@@ -65,7 +65,7 @@ const CSS = `
 .pq-step .l{font-size:11px;font-weight:600;color:#a3a3a3;transition:color .4s}
 .pq-step.done .l{color:#f5f5f5}
 
-.pq-panel{position:relative;border-radius:26px;padding:clamp(20px,4vw,34px);margin-bottom:20px}
+.pq-panel{position:relative;isolation:isolate;border-radius:26px;padding:clamp(20px,4vw,34px);margin-bottom:20px}
 .pq-h2{display:flex;align-items:center;gap:12px;margin:0 0 22px;font-size:18px;font-weight:800}
 .pq-num{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:14px;font-weight:800;color:#ffffff;
   background:#16a34a;box-shadow:0 6px 18px -6px rgba(34,197,94,0.24)}

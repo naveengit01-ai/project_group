@@ -1,6 +1,8 @@
 import { BASE_URL } from "./api";
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import BrandMark from "./components/BrandMark";
 
 const API_BASE_URL = BASE_URL;
 
@@ -23,12 +25,15 @@ const CSS = `
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.br-glass{background:#141414}}
 
 .br-card{position:relative;z-index:2;width:100%;max-width:560px;border-radius:28px;padding:clamp(24px,5vw,42px)}
-.br-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+.br-card::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
   background:#141414}
 
 .br-badge{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;margin-bottom:22px;
-  background:#141414;border:1px solid #262626;
-  box-shadow:0 10px 30px -8px rgba(34,197,94,0.20),inset 0 1px 0 rgba(255,255,255,0);font-size:27px}
+  box-shadow:0 10px 30px -8px rgba(0,0,0,0.5)}
+.br-back{display:inline-flex;align-items:center;gap:6px;margin:0 0 18px;padding:6px 2px;border:0;background:none;color:#a3a3a3;
+  font:700 13px 'DM Sans',system-ui,sans-serif;cursor:pointer}
+.br-back:hover{color:#f5f5f5}
+.br-back:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(34,197,94,0.14);border-radius:6px}
 .br-eyebrow{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#4ade80;margin:0 0 10px}
 .br-title{font-size:clamp(28px,5vw,38px);line-height:1.12;margin:0 0 12px;font-weight:800;letter-spacing:-.02em}
 .br-sub{color:#a3a3a3;font-size:14px;line-height:1.7;margin:0 0 26px}
@@ -140,6 +145,7 @@ function Spinner() {
 // ==========================================
 export default function BecomeRider() {
   const reduceMotion = useReducedMotion();
+  const navigate = useNavigate();
 
   const [form, setForm] = useState({
     first_name: "",
@@ -165,7 +171,11 @@ export default function BecomeRider() {
   const photoBlobRef = useRef(null);
 
   useEffect(() => {
-    document.title = "Become a Rider | DWJD";
+    const previousTitle = document.title;
+    document.title = "Become a Rider | DWJD Rider";
+    return () => {
+      document.title = previousTitle;
+    };
   }, []);
 
   const updateField = (event) => {
@@ -415,12 +425,6 @@ export default function BecomeRider() {
       setMessage(
         "Your request was submitted successfully. Our Customer Support team will review it within 24 hours."
       );
-
-      // This page is opened by the Become a Rider button using window.open().
-      // Browsers generally allow script-closing tabs opened by scripts.
-      window.setTimeout(() => {
-        window.close();
-      }, 3500);
     } catch (error) {
       setMessageType("error");
       setMessage("A network error occurred. Please try again.");
@@ -466,12 +470,16 @@ export default function BecomeRider() {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
       >
+        <button type="button" className="br-back" onClick={() => navigate("/login")}>
+          ← Back to sign in
+        </button>
+
         <motion.div
           className="br-badge"
           animate={reduceMotion ? undefined : { y: [0, -5, 0] }}
           transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
         >
-          🚴
+          <BrandMark size={56} radius={18} />
         </motion.div>
 
         <p className="br-eyebrow">DWJD Rider Community</p>
@@ -514,9 +522,17 @@ export default function BecomeRider() {
               </div>
               <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Request submitted</h2>
               <p style={{ margin: "10px 0 0", color: "#d4d4d4", lineHeight: 1.7, fontSize: 14 }}>{message}</p>
-              <p style={{ margin: "12px 0 0", color: "#a3a3a3", fontSize: 13 }}>
-                This tab will close automatically. If your browser blocks it, you can close it yourself.
+              <p style={{ margin: "12px 0 0", color: "#a3a3a3", fontSize: 13, lineHeight: 1.6 }}>
+                When you're approved we'll email you how to sign in. Then sign in here.
               </p>
+              <button
+                type="button"
+                className="br-btn br-btn-primary"
+                style={{ marginTop: 20 }}
+                onClick={() => navigate("/login", { replace: true })}
+              >
+                Back to sign in
+              </button>
             </motion.div>
           ) : (
             <motion.form key="form" onSubmit={submitRequest} exit={{ opacity: 0 }}>

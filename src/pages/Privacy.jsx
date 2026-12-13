@@ -8,7 +8,7 @@ import { CONTACT } from "../lib/contact";
  * the Play Store listing. Keep it in step with what the app really collects.
  */
 
-const UPDATED = "11 December 2026";
+const UPDATED = "13 December 2026";
 
 const DELETE_MAILTO = `mailto:${CONTACT.email}?subject=${encodeURIComponent("Delete my DWJD account")}&body=${encodeURIComponent(
   "Please delete my DWJD account and its data.\n\nAccount email: \nAccount type (donor / rider): \n"
@@ -115,8 +115,8 @@ export default function Privacy() {
           <span className="pv-badge"><ShieldCheck size={22} /></span>
           <h1>Privacy Policy</h1>
           <p>
-            How DWJD (“Don’t Waste, Just Donate”) collects, uses and protects your information on dwjd.online and in the DWJD
-            Android app. Last updated {UPDATED}.
+            How DWJD (“Don’t Waste, Just Donate”) collects, uses and protects your information on dwjd.online, in the DWJD
+            Android app for donors and in the DWJD Rider Android app for riders. Last updated {UPDATED}.
           </p>
         </header>
 

@@ -4,10 +4,11 @@ import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { BASE_URL } from "../api";
 import { isNativeApp } from "../lib/native";
+import { APP_NAME, APP_VARIANT } from "../lib/variant";
 
-// Android app only: when a newer version has been published (see
-// scripts/build-apk.ps1 -Publish), offer to download it. The new APK installs
-// over this one and keeps the person signed in.
+// Android apps only: when a newer version of this app (DWJD or DWJD Rider)
+// has been published (see scripts/build-apk.ps1 -Publish), offer to download
+// it. The new APK installs over this one and keeps the person signed in.
 
 const CHECK_KEY = "dwjd_update_check"; // last answer, reused for a while
 const LATER_KEY = "dwjd_update_later"; // version the person put off, this session
@@ -35,7 +36,7 @@ async function latestRelease() {
   const timer = setTimeout(() => controller.abort(), 45000);
   let res;
   try {
-    res = await fetch(`${BASE_URL}/releases/android/latest`, { signal: controller.signal });
+    res = await fetch(`${BASE_URL}/releases/android/latest?app=${APP_VARIANT}`, { signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -139,7 +140,7 @@ export default function UpdatePrompt() {
             </span>
             <div>
               <h2 id="up-title" className="up-title">Update available</h2>
-              <p className="up-version">DWJD {release.version} · you have {current}</p>
+              <p className="up-version">{APP_NAME} {release.version} · you have {current}</p>
             </div>
           </div>
 

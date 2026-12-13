@@ -2,13 +2,16 @@
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
+import { IS_RIDER_APP } from "./variant";
 
 export const isNativeApp = Capacitor.isNativePlatform();
 
 // Google sign-in in the app ends by opening this link, which Android hands
-// back to the app (intent filter in android/app/src/main/AndroidManifest.xml).
-// The backend sends it (APP_RETURN_LINK in src/routes/auth.routes.js).
-const RETURN_LINK = "online.dwjd.app://auth/callback";
+// back to the app (intent filter in android/app/src/main/AndroidManifest.xml;
+// the scheme is custom_url_scheme in each app's strings.xml). The backend
+// sends it for the client named here (APP_RETURN_LINKS in its auth.routes.js).
+const CLIENT = IS_RIDER_APP ? "rider-app" : "app";
+const RETURN_LINK = IS_RIDER_APP ? "online.dwjd.rider://auth/callback" : "online.dwjd.app://auth/callback";
 const VERIFIER_KEY = "dwjd_google_verifier";
 
 const base64Url = (bytes) =>
@@ -29,7 +32,7 @@ export async function openGoogleSignIn(authUrl, onClosed) {
   localStorage.setItem(VERIFIER_KEY, verifier);
 
   const url = new URL(authUrl);
-  url.searchParams.set("client", "app");
+  url.searchParams.set("client", CLIENT);
   url.searchParams.set("code_challenge", base64Url(new Uint8Array(digest)));
 
   const closed = await Browser.addListener("browserFinished", () => {

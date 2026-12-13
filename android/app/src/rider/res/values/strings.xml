@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- DWJD Rider (product flavor "rider" in app/build.gradle): these replace
+     the DWJD strings in src/main/res/values/strings.xml in the rider app. -->
+<resources>
+    <string name="app_name">DWJD Rider</string>
+    <string name="title_activity_main">DWJD Rider</string>
+    <string name="package_name">online.dwjd.rider</string>
+    <!-- Google sign-in returns on online.dwjd.rider://auth/callback (src/lib/native.js) -->
+    <string name="custom_url_scheme">online.dwjd.rider</string>
+</resources>

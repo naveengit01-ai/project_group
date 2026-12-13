@@ -21,6 +21,7 @@ import {
   Zap,
 } from "lucide-react";
 import OfficeMap from "../../components/OfficeMap";
+import { APP_NAME, IS_RIDER_APP } from "../../lib/variant";
 import { CONTACT, DEVELOPER } from "../../lib/contact";
 
 const STATS = [
@@ -47,7 +48,11 @@ export default function About() {
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    document.title = "About | DWJD";
+    const previousTitle = document.title;
+    document.title = `About | ${APP_NAME}`;
+    return () => {
+      document.title = previousTitle;
+    };
   }, []);
 
   const rise = (i = 0) => ({
@@ -190,13 +195,23 @@ export default function About() {
         </section>
 
         {/* CTA */}
-        <motion.section className="ab-cta" {...rise()}>
-          <h2>Have extra food today?</h2>
-          <p>Post it in under a minute — a rider nearby will make sure it reaches someone who needs it.</p>
-          <Link to="/afterlogin/donate" className="ab-btn ab-btn-light">
-            Start a donation <ArrowRight size={16} />
-          </Link>
-        </motion.section>
+        {IS_RIDER_APP ? (
+          <motion.section className="ab-cta" {...rise()}>
+            <h2>Ready for your next pickup?</h2>
+            <p>Donors near you are waiting — every pickup you make becomes someone&apos;s meal.</p>
+            <Link to="/afterlogin/pickup/requests" className="ab-btn ab-btn-light">
+              See pickups <ArrowRight size={16} />
+            </Link>
+          </motion.section>
+        ) : (
+          <motion.section className="ab-cta" {...rise()}>
+            <h2>Have extra food today?</h2>
+            <p>Post it in under a minute — a rider nearby will make sure it reaches someone who needs it.</p>
+            <Link to="/afterlogin/donate" className="ab-btn ab-btn-light">
+              Start a donation <ArrowRight size={16} />
+            </Link>
+          </motion.section>
+        )}
 
         <p className="ab-legal">
           <Link to="/privacy">Privacy Policy</Link> · <Link to="/privacy#delete-account">Delete your account</Link>

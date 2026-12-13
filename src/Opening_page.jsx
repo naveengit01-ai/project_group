@@ -19,6 +19,7 @@ const openPage = (path) => {
 };
 
 import { PageLoader } from "./NetworkStatus"; // Signup uses "../NetworkStatus"; adjust if your path differs
+import BrandMark from "./components/BrandMark";
 
 const images = [
   "https://images.unsplash.com/photo-1504754524776-8f4f37790ca0?w=1600&q=80",
@@ -559,10 +560,7 @@ export default function OpeningPage() {
           border-radius: 16px;
           display: grid;
           place-items: center;
-          font-size: 23px;
-          background: #141414;
-          border: 1px solid #262626;
-          box-shadow: 0 10px 30px -8px rgba(34,197,94,0.20), inset 0 1px 0 rgba(255,255,255,0);
+          box-shadow: 0 10px 30px -8px rgba(0,0,0,0.5);
         }
 
         .op-brand b {
@@ -2062,7 +2060,7 @@ export default function OpeningPage() {
                   animate={reduceMotion ? undefined : { y: [0, -4, 0] }}
                   transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
                 >
-                  🌱
+                  <BrandMark size={48} radius={16} />
                 </motion.div>
                 <div>
                   <b>DWJD</b>
@@ -2156,19 +2154,9 @@ export default function OpeningPage() {
                 <motion.button
                   className="op-btn op-btn-outline"
                   onClick={() => {
-                    openPage("/become-rider");
-                  }}
-                  {...rise(4)}
-                >
-                  <Icon name="bike" /> Become a Rider
-                </motion.button>
-
-                <motion.button
-                  className="op-btn op-btn-outline"
-                  onClick={() => {
                     openPage("/promotion-request");
                   }}
-                  {...rise(5)}
+                  {...rise(4)}
                 >
                   <Icon name="megaphone" /> Promote Your Brand
                 </motion.button>

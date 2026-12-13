@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import {
+  Navigate,
   Outlet,
   useNavigate,
   useLocation,
@@ -23,6 +24,8 @@ import {
 import Home from "./Navbar/Home";
 import AI_Bot from "./Ai_Bot";
 import BottomTabs from "../components/BottomTabs";
+import BrandMark from "../components/BrandMark";
+import { IS_RIDER_APP } from "../lib/variant";
 import { PageLoader } from "../NetworkStatus"; // same import Signup uses; adjust if your path differs
 
 // --------------------------------------------------
@@ -518,6 +521,11 @@ export default function Afterlogin() {
 
   if (!user) return null;
 
+  // The rider app's home is the pickup list (the donor home asks to donate).
+  if (IS_RIDER_APP && location.pathname === "/afterlogin") {
+    return <Navigate to="/afterlogin/pickup/requests" replace />;
+  }
+
   // ------------------------------------------------
   // USER INFORMATION
   // ------------------------------------------------
@@ -690,6 +698,19 @@ export default function Afterlogin() {
 
         .al-logo span {
           color: var(--lime);
+        }
+
+        .al-logo-rider {
+          margin-left: 8px;
+          padding: 3px 8px;
+          border-radius: 999px;
+          font-size: 12px;
+          font-style: normal;
+          font-weight: 800;
+          letter-spacing: .04em;
+          color: #7dd3fc;
+          background: rgba(14,165,233,.14);
+          border: 1px solid rgba(14,165,233,.35);
         }
 
         .al-logo-mark {
@@ -1750,7 +1771,9 @@ export default function Afterlogin() {
                 }
               }}
             >
+              <BrandMark size={30} radius={9} style={{ marginRight: 9 }} />
               DW<span>JD</span>
+              {IS_RIDER_APP && <em className="al-logo-rider">Rider</em>}
               <span className="al-logo-mark" />
             </div>
 

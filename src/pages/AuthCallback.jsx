@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { googleAuthExchange } from "../api";
 import { takeGoogleVerifier } from "../lib/native";
+import { APP_NAME, APP_TAGLINE, IS_RIDER_APP } from "../lib/variant";
+import BrandMark from "../components/BrandMark";
 
 const STEPS = [
   { title: "Checking Google response", hint: "Reading your sign-in details" },
@@ -11,12 +13,19 @@ const STEPS = [
   { title: "Opening your workspace", hint: "Almost there" },
 ];
 
-const TIPS = [
-  "Every meal you share reaches someone who needs it.",
-  "Surplus food today is a full plate tomorrow.",
-  "Small donations. Big difference.",
-  "Food should fill stomachs, not landfills.",
-];
+const TIPS = IS_RIDER_APP
+  ? [
+      "Every pickup you make becomes someone's meal.",
+      "Surplus food today is a full plate tomorrow.",
+      "Small rides. Big difference.",
+      "Food should fill stomachs, not landfills.",
+    ]
+  : [
+      "Every meal you share reaches someone who needs it.",
+      "Surplus food today is a full plate tomorrow.",
+      "Small donations. Big difference.",
+      "Food should fill stomachs, not landfills.",
+    ];
 
 const ORBIT = ["🍱", "🥗", "🍛"];
 
@@ -264,11 +273,11 @@ export default function AuthCallback() {
           aria-live="polite"
         >
           <motion.div className="ac-brand" {...rise(0)}>
-            <span style={{ fontSize: 22 }}>🌱</span>
+            <BrandMark size={34} radius={10} />
             <div style={{ textAlign: "left" }}>
-              <b>DWJD</b>
+              <b>{APP_NAME}</b>
               <br />
-              <small>DON'T WASTE · JUST DONATE</small>
+              <small>{APP_TAGLINE}</small>
             </div>
           </motion.div>
 
@@ -510,13 +519,23 @@ export default function AuthCallback() {
                   ← Back to Login
                 </button>
 
-                <button
-                  type="button"
-                  className="ac-btn ac-ghost"
-                  onClick={() => navigate("/signup", { replace: true })}
-                >
-                  Create account
-                </button>
+                {IS_RIDER_APP ? (
+                  <button
+                    type="button"
+                    className="ac-btn ac-ghost"
+                    onClick={() => navigate("/become-rider", { replace: true })}
+                  >
+                    Apply to ride
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="ac-btn ac-ghost"
+                    onClick={() => navigate("/signup", { replace: true })}
+                  >
+                    Create account
+                  </button>
+                )}
               </motion.div>
             </>
           )}

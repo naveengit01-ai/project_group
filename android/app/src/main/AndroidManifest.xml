@@ -19,7 +19,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Google sign-in comes back to the app on online.dwjd.app://auth/callback (src/lib/native.js) -->
+            <!-- Google sign-in comes back to the app on <custom_url_scheme>://auth/callback (src/lib/native.js):
+                 online.dwjd.app in DWJD, online.dwjd.rider in DWJD Rider (src/rider/res/values/strings.xml) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -43,7 +44,5 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
-    <!-- Riders take the delivery hand-over photo with the in-app camera -->
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- The camera is for riders only: src/rider/AndroidManifest.xml -->
 </manifest>

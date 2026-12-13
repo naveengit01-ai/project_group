@@ -20,5 +20,7 @@
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <!-- Android 12+ launch screen: the app icon on the app's dark page, not white -->
+        <item name="windowSplashScreenBackground">@color/dwjd_background</item>
     </style>
 </resources>

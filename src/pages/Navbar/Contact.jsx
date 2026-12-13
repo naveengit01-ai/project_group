@@ -15,8 +15,11 @@ import {
 } from "lucide-react";
 import OfficeMap from "../../components/OfficeMap";
 import { CONTACT, DEVELOPER } from "../../lib/contact";
+import { APP_NAME, IS_RIDER_APP } from "../../lib/variant";
 
-const TOPICS = ["General", "Support", "Partnership", "Donation", "Become a rider"];
+const TOPICS = IS_RIDER_APP
+  ? ["General", "Support", "Rides & pickups", "Partnership"]
+  : ["General", "Support", "Partnership", "Donation", "Become a rider"];
 
 /* Mon–Sat, 10 AM – 6 PM, India time */
 function isOpenNow() {
@@ -41,9 +44,11 @@ export default function Contact() {
   const copyTimer = useRef(null);
 
   useEffect(() => {
-    document.title = "Contact | DWJD";
+    const previousTitle = document.title;
+    document.title = `Contact | ${APP_NAME}`;
     const id = setInterval(() => setOpen(isOpenNow()), 60000);
     return () => {
+      document.title = previousTitle;
       clearInterval(id);
       clearTimeout(copyTimer.current);
     };
