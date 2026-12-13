@@ -48,7 +48,7 @@ const REMARK_IDEAS = [
 
 const NEXT_STEPS = [
   "You submit the item details",
-  "We send an OTP to verify your request",
+  "Your pickup code appears in the app",
   "Your pickup request becomes available",
   "A rider collects it from your location",
 ];
@@ -699,7 +699,7 @@ export default function Other() {
 
                   <div className="od-secure">
                     <ShieldCheck size={15} />
-                    We'll send an OTP to verify your request
+                    Your pickup code appears in the app
                   </div>
                 </div>
               </motion.div>
@@ -739,7 +739,7 @@ export default function Other() {
           >
             <p className="od-fine">
               <StickyNote size={14} />
-              After you submit, we'll send an OTP to confirm your request before it goes live.
+              After you submit, your pickup code appears in the app. We'll email you a thank-you with a photo once it's delivered.
             </p>
 
             <button type="submit" disabled={loading} className="od-btn od-btn-primary od-cta-wide">
@@ -773,7 +773,7 @@ export default function Other() {
                 <span className="od-plate-ring" />
                 <span className="od-plate-icon" aria-hidden="true">{selected?.icon || "📦"}</span>
               </div>
-              <div className="od-overlay-text">Sending OTP to verify</div>
+              <div className="od-overlay-text">Creating your request</div>
               <div className="od-overlay-sub">Almost there 🌱</div>
               <div className="od-dots" aria-hidden="true">
                 <span /><span /><span />

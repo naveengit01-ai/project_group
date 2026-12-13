@@ -715,7 +715,9 @@ export default function OpeningPage() {
           justify-content: center;
           align-items: center;
           text-align: center;
-          padding: 80px 24px 60px;
+          /* Bottom room for the carousel dots (130px up) and the scroll cue,
+             so they never sit on top of the buttons. */
+          padding: 80px 24px 168px;
           min-height: 100vh;
         }
 
@@ -2154,9 +2156,19 @@ export default function OpeningPage() {
                 <motion.button
                   className="op-btn op-btn-outline"
                   onClick={() => {
-                    openPage("/promotion-request");
+                    openPage("/become-rider");
                   }}
                   {...rise(4)}
+                >
+                  <Icon name="bike" /> Become a Rider
+                </motion.button>
+
+                <motion.button
+                  className="op-btn op-btn-outline"
+                  onClick={() => {
+                    openPage("/promotion-request");
+                  }}
+                  {...rise(5)}
                 >
                   <Icon name="megaphone" /> Promote Your Brand
                 </motion.button>

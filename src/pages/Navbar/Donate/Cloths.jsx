@@ -29,7 +29,7 @@ const CHECKLIST = [
 ];
 
 const LOADING_LINES = [
-  "Sending OTP to verify…",
+  "Creating your pickup code…",
   "Someone will be glad of this warmth.",
   "Kindness is on its way 🌱",
   "Almost there…",
@@ -633,7 +633,7 @@ export default function Cloths() {
               </motion.div>
 
               <motion.p className="cl-note" {...item(6)}>
-                After you submit, we'll send a verification OTP to your email to confirm this donation.
+                After you submit, your pickup code appears in the app. We'll email you a thank-you with a photo once it's delivered.
               </motion.p>
             </aside>
           </div>

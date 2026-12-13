@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import BrandMark from "./components/BrandMark";
+import { IS_RIDER_APP } from "./lib/variant";
 
 const API_BASE_URL = BASE_URL;
 
@@ -172,7 +173,7 @@ export default function BecomeRider() {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = "Become a Rider | DWJD Rider";
+    document.title = IS_RIDER_APP ? "Become a Rider | DWJD Rider" : "Become a Rider | DWJD";
     return () => {
       document.title = previousTitle;
     };
@@ -470,8 +471,8 @@ export default function BecomeRider() {
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
       >
-        <button type="button" className="br-back" onClick={() => navigate("/login")}>
-          ← Back to sign in
+        <button type="button" className="br-back" onClick={() => navigate(IS_RIDER_APP ? "/login" : "/")}>
+          {IS_RIDER_APP ? "← Back to sign in" : "← Back to home"}
         </button>
 
         <motion.div
@@ -523,15 +524,17 @@ export default function BecomeRider() {
               <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>Request submitted</h2>
               <p style={{ margin: "10px 0 0", color: "#d4d4d4", lineHeight: 1.7, fontSize: 14 }}>{message}</p>
               <p style={{ margin: "12px 0 0", color: "#a3a3a3", fontSize: 13, lineHeight: 1.6 }}>
-                When you're approved we'll email you how to sign in. Then sign in here.
+                {IS_RIDER_APP
+                  ? "When you're approved we'll email you how to sign in. Then sign in here."
+                  : "When you're approved we'll email you a link to install the DWJD Rider app and your sign-in details."}
               </p>
               <button
                 type="button"
                 className="br-btn br-btn-primary"
                 style={{ marginTop: 20 }}
-                onClick={() => navigate("/login", { replace: true })}
+                onClick={() => navigate(IS_RIDER_APP ? "/login" : "/", { replace: true })}
               >
-                Back to sign in
+                {IS_RIDER_APP ? "Back to sign in" : "Back to home"}
               </button>
             </motion.div>
           ) : (

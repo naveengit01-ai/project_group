@@ -62,6 +62,14 @@ const navigation = [
   { label: "Contact", path: "/afterlogin/contact" },
 ];
 
+// "Ultimate features" in the donor menus. Money on DWJD is always given in
+// someone's name, so Make a Wish and Donate Money open the same page.
+const ultimateFeatures = [
+  { icon: "✨", label: "Make a Wish", path: "/afterlogin/donate/money", loading: "Opening Make a Wish…" },
+  { icon: "₹", label: "Donate Money", path: "/afterlogin/donate/money", loading: "Opening Donate Money…" },
+  { icon: "📣", label: "Promote Your Brand", path: "/promotion-request", loading: "Opening Promote Your Brand…" },
+];
+
 const accountLinks = {
   user: [
     {
@@ -1893,6 +1901,24 @@ export default function Afterlogin() {
                         {item.label}
                       </button>
                     ))}
+
+                    {!isRider && <div className="al-menu-hr" />}
+                    {!isRider && (
+                      <>
+                        <div className="al-menu-section">Ultimate features</div>
+                        {ultimateFeatures.map((item) => (
+                          <button
+                            type="button"
+                            key={item.label}
+                            className="al-menu-item"
+                            onClick={() => goTo(item.path, item.loading)}
+                          >
+                            <span className="al-menu-icon">{item.icon}</span>
+                            {item.label}
+                          </button>
+                        ))}
+                      </>
+                    )}
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -1941,6 +1967,24 @@ export default function Afterlogin() {
                     ))}
 
                     <div className="al-menu-hr" />
+
+                    {!isRider && (
+                      <>
+                        <div className="al-menu-section">Ultimate features</div>
+                        {ultimateFeatures.map((item) => (
+                          <button
+                            type="button"
+                            key={item.label}
+                            className="al-menu-item"
+                            onClick={() => goTo(item.path, item.loading)}
+                          >
+                            <span className="al-menu-icon">{item.icon}</span>
+                            {item.label}
+                          </button>
+                        ))}
+                        <div className="al-menu-hr" />
+                      </>
+                    )}
 
                     <div className="al-menu-section">
                       {isRider
@@ -2068,6 +2112,24 @@ export default function Afterlogin() {
             {/* Account links (profile, donations, rides) are already
                 tabs in the bar, so the sheet doesn't repeat them. */}
             <div className="al-menu-hr" />
+
+            {!isRider && (
+              <>
+                <div className="al-menu-section">Ultimate features</div>
+                {[...ultimateFeatures].reverse().map((item) => (
+                  <button
+                    type="button"
+                    key={item.label}
+                    className="al-menu-item"
+                    onClick={() => goTo(item.path, item.loading)}
+                  >
+                    <span className="al-menu-icon">{item.icon}</span>
+                    {item.label}
+                  </button>
+                ))}
+                <div className="al-menu-hr" />
+              </>
+            )}
 
             <div className="al-menu-section">Main navigation</div>
 

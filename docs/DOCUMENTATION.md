@@ -49,7 +49,7 @@ sequenceDiagram
 
     Donor->>App: Post donation (items, pickup address, optional chosen home)
     App->>API: POST /donate
-    API-->>Donor: Pickup code (OTP) by email + in app
+    API-->>Donor: Pickup code (OTP) in the app (no email)
     API-->>Rider: "New pickup" (live, to riders nearby)
     Rider->>API: Accept pickup
     API-->>Donor: Rider name, phone, live location
@@ -59,7 +59,7 @@ sequenceDiagram
     Rider->>Home: Delivers
     Rider->>API: Hand-over photo + GPS
     API->>API: GPS + photo checks (AI)
-    API-->>Donor: Delivered, with photo proof
+    API-->>Donor: Thank-you email with the hand-over photo (the only donation email)
 ```
 
 **Why donors trust it**
@@ -204,16 +204,16 @@ build/publish.ps1                      runs the tests, publishes, builds the ins
 
 **Which app**
 
-Donors use dwjd.online and the DWJD app; riders use the DWJD Rider app only. Each signs in its own kind of account: the other kind is refused (`account_type_mismatch`), and a saved session of the wrong kind (from before the apps were split) is signed out with a note saying which app to use.
+Donors use dwjd.online and the DWJD app; riders use the DWJD Rider app only. Anyone can apply to ride from dwjd.online or the DWJD app ("Become a Rider") or from DWJD Rider ("Apply to ride"). Each signs in its own kind of account: the other kind is refused (`account_type_mismatch`), and a saved session of the wrong kind (from before the apps were split) is signed out with a note saying which app to use.
 
 **Becoming a rider**
 
-1. In the DWJD Rider app: "Apply to ride" (`/become-rider`) → email check (`/rider/verify-email`) → application (`/rider/request-account`).
-2. An admin with `create_rider` reviews it (`pending → under_review → approved/rejected`) and creates the account (`account_created`). The rider gets login details by email and signs in to the DWJD Rider app. A donor account with the same email is turned into the rider account (and no longer signs in to DWJD).
+1. On dwjd.online / in the DWJD app ("Become a Rider" on the landing page) or in the DWJD Rider app ("Apply to ride"): `/become-rider` → email check (`/rider/verify-email`) → application (`/rider/request-account`).
+2. An admin with `create_rider` reviews it (`pending → under_review → approved/rejected`) and creates the account (`account_created`). The rider gets login details by email with a download button for the newest DWJD Rider APK (from Drive, see "Releases"), and signs in to the DWJD Rider app. A donor account with the same email is turned into the rider account (and no longer signs in to DWJD).
 3. Admins can also create riders directly (`/admin/create-rider`).
 4. Rider accounts only come from an approval: Google sign-in never creates one (it answers `no_rider_account`, "apply first"). An unapproved rider account made by Google sign-in before that rule can still apply, and approving the application approves it.
 
-**New admins** get a temporary password and must change it before doing anything else.
+**New admins** get a temporary password and must change it before doing anything else. Their welcome email links the newest DWJD Organization installer published to Drive (`GET /releases/desktop/latest`).
 
 ---
 
@@ -246,7 +246,7 @@ Only **one item donation can be active** at a time per donor.
 
 ### Public pages
 
-`/` landing page (mission, how it works, developer, contact, map), `/promotion-request` (sponsor form), `/wishes/:token` (greeting page for occasion recipients), `/privacy` (privacy policy and account deletion). The DWJD Rider app has `/login`, `/become-rider` ("Apply to ride") and `/privacy`.
+`/` landing page (mission, how it works, developer, contact, map), `/become-rider` (rider application), `/promotion-request` (sponsor form), `/wishes/:token` (greeting page for occasion recipients), `/privacy` (privacy policy and account deletion). The DWJD Rider app has `/login`, `/become-rider` ("Apply to ride") and `/privacy`.
 
 ### Organization desktop app
 

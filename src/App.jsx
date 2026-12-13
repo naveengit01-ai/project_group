@@ -157,6 +157,13 @@ export default function App() {
             element={<AuthCallback />}
           />
 
+          {/* Anyone can apply to ride; once an admin approves, the email links
+              the DWJD Rider app. */}
+          <Route
+            path="/become-rider"
+            element={<GuestOnly><BecomeRider /></GuestOnly>}
+          />
+
           {/* PRIVACY POLICY (public: linked from the Play Store listing) */}
           <Route path="/privacy" element={<Privacy />} />
 

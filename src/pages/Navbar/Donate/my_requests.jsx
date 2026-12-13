@@ -277,7 +277,7 @@ export default function MyRequests() {
         throw new Error(data.message || data.status || "Unable to resend OTP.");
       }
 
-      setNotice("Verification OTP has been sent to your email.");
+      setNotice(data.pickup_otp ? `Your new pickup code is ${data.pickup_otp}.` : "A new pickup code was created.");
     } catch (err) {
       console.error("Resend OTP error:", err);
       setError(err.message || "Unable to resend OTP.");
@@ -825,7 +825,7 @@ export default function MyRequests() {
                               onClick={() => resendOtp(req._id)}
                             >
                               <Icon name="mail" size={15} />
-                              {resending === req._id ? "Sending OTP..." : "Resend verification OTP"}
+                              {resending === req._id ? "Creating code..." : "Get a new pickup code"}
                             </button>
                           )}
                         </motion.article>
