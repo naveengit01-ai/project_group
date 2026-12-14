@@ -82,6 +82,7 @@ const ICONS = {
   code: (<><path d="m16 18 6-6-6-6" /><path d="m8 6-6 6 6 6" /></>),
   file: (<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /><path d="M16 13H8M16 17H8M10 9H8" /></>),
   download: (<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></>),
+  android: (<><path d="M5 16V10a7 7 0 0 1 14 0v6z" /><path d="M5 16h14v2a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" /><path d="m7 4 1.5 2.5M17 4l-1.5 2.5" /><path d="M9.5 11v.01M14.5 11v.01" /></>),
   heart: (<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z" />),
   leaf: (<><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z" /><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" /></>)
 };
@@ -215,6 +216,21 @@ export default function OpeningPage() {
   const [promotions, setPromotions] = useState([]);
   const [promotionsLoading, setPromotionsLoading] = useState(true);
   const [promotionsError, setPromotionsError] = useState("");
+
+  // Newest DWJD Android APK, offered on the website only (not inside the app).
+  const [androidApp, setAndroidApp] = useState(null);
+
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return undefined;
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/releases/android/latest?app=user`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.version && data?.download_url) setAndroidApp(data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   // PAGE LOADER: short splash on first visit + loader while navigating
   const [booting, setBooting] = useState(true);
@@ -919,6 +935,72 @@ export default function OpeningPage() {
         .op-btn-primary:hover::after { transform: translateX(120%); }
 
         .op-btn svg { flex-shrink: 0; }
+
+        /* ANDROID APK HIGHLIGHT */
+        .op-apk {
+          margin-top: 28px;
+          width: min(560px, 100%);
+          padding: 18px 20px 14px;
+          border-radius: 20px;
+          background: rgba(20,20,20,.82);
+          border: 1px solid rgba(34,197,94,.45);
+          box-shadow: 0 0 0 4px rgba(34,197,94,.08), 0 18px 44px -12px rgba(34,197,94,.35);
+          text-align: left;
+        }
+
+        .op-apk-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: .14em;
+          text-transform: uppercase;
+          color: var(--lime);
+          margin-bottom: 12px;
+        }
+
+        .op-apk-body {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+        }
+
+        .op-apk-icon {
+          flex-shrink: 0;
+          display: grid;
+          place-items: center;
+          width: 48px;
+          height: 48px;
+          border-radius: 14px;
+          background: rgba(34,197,94,.14);
+          color: #4ade80;
+        }
+
+        .op-apk-text {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+        }
+
+        .op-apk-text b { font-size: 15px; color: #fff; }
+        .op-apk-text small { font-size: 12.5px; color: #a3a3a3; }
+
+        .op-apk-btn { text-decoration: none; flex-shrink: 0; }
+
+        .op-apk-note {
+          margin: 12px 0 0;
+          font-size: 11.5px;
+          line-height: 1.5;
+          color: #8a8a8a;
+        }
+
+        @media (max-width: 520px) {
+          .op-apk-body { flex-wrap: wrap; }
+          .op-apk-btn { width: 100%; justify-content: center; }
+        }
 
         .op-scroll {
           position: absolute;
@@ -2173,6 +2255,38 @@ export default function OpeningPage() {
                   <Icon name="megaphone" /> Promote Your Brand
                 </motion.button>
               </div>
+
+              {androidApp && (
+                <motion.div className="op-apk" {...rise(6)}>
+                  <span className="op-apk-badge">
+                    <span className="op-eyebrow-dot" /> Android app available
+                  </span>
+                  <div className="op-apk-body">
+                    <span className="op-apk-icon">
+                      <Icon name="android" size={26} />
+                    </span>
+                    <div className="op-apk-text">
+                      <b>Get DWJD on your Android phone</b>
+                      <small>
+                        Version {androidApp.version}
+                        {androidApp.size ? ` · ${(androidApp.size / 1048576).toFixed(1)} MB` : ""}
+                        {" · Free APK"}
+                      </small>
+                    </div>
+                    <a
+                      className="op-btn op-btn-primary op-apk-btn"
+                      href={androidApp.download_url}
+                      rel="noopener noreferrer"
+                    >
+                      <Icon name="download" /> Download APK
+                    </a>
+                  </div>
+                  <p className="op-apk-note">
+                    After downloading, open the file and allow "Install unknown apps" if your phone asks.
+                    The app updates itself after that.
+                  </p>
+                </motion.div>
+              )}
             </div>
 
             <div className="op-dots">
