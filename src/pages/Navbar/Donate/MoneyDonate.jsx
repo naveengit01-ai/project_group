@@ -1,4 +1,5 @@
 import { BASE_URL } from "../../../api";
+import { isNativeApp } from "../../../lib/native";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -909,6 +910,22 @@ export default function MoneyDonate() {
         theme: {
           color: "#4ade80",
         },
+        // In the Android app Razorpay can't see installed UPI apps, so it hides
+        // UPI. Add a "type your UPI ID" block (test: success@razorpay).
+        ...(isNativeApp && {
+          config: {
+            display: {
+              blocks: {
+                upi_id: {
+                  name: "Pay with UPI ID",
+                  instruments: [{ method: "upi", flows: ["collect"] }],
+                },
+              },
+              sequence: ["block.upi_id"],
+              preferences: { show_default_blocks: true },
+            },
+          },
+        }),
         modal: {
           ondismiss: () => {
             checkoutRef.current = null;
