@@ -1,5 +1,9 @@
 import { BASE_URL } from "../../../api";
 import { isNativeApp } from "../../../lib/native";
+import { registerPlugin } from "@capacitor/core";
+
+// Native Razorpay checkout in the Android app (android/.../RazorpayPlugin.java).
+const NativeRazorpay = registerPlugin("Razorpay");
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -864,13 +868,6 @@ export default function MoneyDonate() {
         throw new Error("Please log in again to continue.");
       }
 
-      const razorpayLoaded = await loadRazorpay();
-      if (!razorpayLoaded || !window.Razorpay) {
-        throw new Error(
-          "Unable to load Razorpay checkout. Check your internet connection and try again."
-        );
-      }
-
       // Reusing is ONLY allowed if the form amount and key details still match
       // the snapshot from when that pending donation was created.
       const currentAmount = String(form.amount).trim();
@@ -895,7 +892,67 @@ export default function MoneyDonate() {
 
       const orderData = await createPaymentOrder(donationId, token);
 
-      const checkout = new window.Razorpay({
+      const onPaid = async (paymentResponse) => {
+        if (paymentHandlerStartedRef.current) return;
+        paymentHandlerStartedRef.current = true;
+        setBusy(true);
+        setError("");
+        setSuccess("");
+
+        try {
+          const verified = await verifyPayment(
+            donationId,
+            paymentResponse,
+            token
+          );
+
+          const isVerifiedPaid =
+            verified.paymentStatus === "paid" ||
+            verified.donation?.paymentStatus === "paid" ||
+            verified.success === true;
+
+          if (!isVerifiedPaid) {
+            throw new Error(
+              verified.message ||
+                "The backend has not confirmed successful payment."
+            );
+          }
+
+          setPaidDonationId(donationId);
+          setPendingDonationId(null);
+          pendingDonationSnapshotRef.current = null;
+
+          if (files.length > 0) {
+            setSuccess(
+              "Payment verified successfully. Uploading your selected media..."
+            );
+            await uploadPaidMedia(donationId, token);
+          } else {
+            setSuccess(
+              "Payment successful! Your occasion donation is complete and saved."
+            );
+            resetForm();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        } catch (verificationError) {
+          console.error("Payment verification error:", verificationError);
+          setError(
+            `Payment verification could not be confirmed: ${verificationError.message}. Do not pay again yet. Check your donation history or contact DWJD support.`
+          );
+        } finally {
+          checkoutRef.current = null;
+          setBusy(false);
+        }
+      };
+
+      const testHint =
+        paymentMode === "test"
+          ? isNativeApp
+            ? " Payments are in TEST mode: choose Netbanking, any bank, then tap Success (or test card 4386 2894 0766 0153)."
+            : " Payments are in TEST mode, so real UPI apps and cards will not work. Use UPI ID success@razorpay or test card 4386 2894 0766 0153."
+          : "";
+
+      const options = {
         key: razorpayKey,
         amount: orderData.order.amount,
         currency: orderData.order.currency || "INR",
@@ -910,22 +967,34 @@ export default function MoneyDonate() {
         theme: {
           color: "#4ade80",
         },
-        // In the Android app Razorpay can't see installed UPI apps, so it hides
-        // UPI. Add a "type your UPI ID" block (test: success@razorpay).
-        ...(isNativeApp && {
-          config: {
-            display: {
-              blocks: {
-                upi_id: {
-                  name: "Pay with UPI ID",
-                  instruments: [{ method: "upi", flows: ["collect"] }],
-                },
-              },
-              sequence: ["block.upi_id"],
-              preferences: { show_default_blocks: true },
-            },
-          },
-        }),
+      };
+
+      // Android app: Razorpay's native checkout. The web checkout hides UPI
+      // inside the app's WebView and its bank pages need pop-ups.
+      if (isNativeApp) {
+        const result = await NativeRazorpay.open(options);
+        if (result?.razorpay_payment_id) {
+          await onPaid(result);
+        } else {
+          setBusy(false);
+          setError(
+            result?.cancelled
+              ? "Payment was cancelled. You can change details or retry payment."
+              : `${result?.description || "Payment failed. Your donation request remains saved. You can try again."}${testHint}`
+          );
+        }
+        return;
+      }
+
+      const razorpayLoaded = await loadRazorpay();
+      if (!razorpayLoaded || !window.Razorpay) {
+        throw new Error(
+          "Unable to load Razorpay checkout. Check your internet connection and try again."
+        );
+      }
+
+      const checkout = new window.Razorpay({
+        ...options,
         modal: {
           ondismiss: () => {
             checkoutRef.current = null;
@@ -937,58 +1006,7 @@ export default function MoneyDonate() {
             }
           },
         },
-        handler: async (paymentResponse) => {
-          if (paymentHandlerStartedRef.current) return;
-          paymentHandlerStartedRef.current = true;
-          setBusy(true);
-          setError("");
-          setSuccess("");
-
-          try {
-            const verified = await verifyPayment(
-              donationId,
-              paymentResponse,
-              token
-            );
-
-            const isVerifiedPaid =
-              verified.paymentStatus === "paid" ||
-              verified.donation?.paymentStatus === "paid" ||
-              verified.success === true;
-
-            if (!isVerifiedPaid) {
-              throw new Error(
-                verified.message ||
-                  "The backend has not confirmed successful payment."
-              );
-            }
-
-            setPaidDonationId(donationId);
-            setPendingDonationId(null);
-            pendingDonationSnapshotRef.current = null;
-
-            if (files.length > 0) {
-              setSuccess(
-                "Payment verified successfully. Uploading your selected media..."
-              );
-              await uploadPaidMedia(donationId, token);
-            } else {
-              setSuccess(
-                "Payment successful! Your occasion donation is complete and saved."
-              );
-              resetForm();
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }
-          } catch (verificationError) {
-            console.error("Payment verification error:", verificationError);
-            setError(
-              `Payment verification could not be confirmed: ${verificationError.message}. Do not pay again yet. Check your donation history or contact DWJD support.`
-            );
-          } finally {
-            checkoutRef.current = null;
-            setBusy(false);
-          }
-        },
+        handler: onPaid,
       });
 
       checkoutRef.current = checkout;
@@ -997,11 +1015,7 @@ export default function MoneyDonate() {
         const reason =
           response.error?.description ||
           "Payment failed. Your donation request remains saved. You can try again.";
-        setError(
-          paymentMode === "test"
-            ? `${reason} Payments are in TEST mode, so real UPI apps and cards will not work. Use UPI ID success@razorpay or test card 4386 2894 0766 0153.`
-            : reason
-        );
+        setError(`${reason}${testHint}`);
         checkoutRef.current = null;
         setBusy(false);
       });
@@ -1811,15 +1825,26 @@ export default function MoneyDonate() {
                         window use:
                       </span>
                       <ul>
-                        <li>
-                          UPI ID <code>success@razorpay</code> (or{" "}
-                          <code>failure@razorpay</code> to test a failure)
-                        </li>
+                        {isNativeApp ? (
+                          <li>
+                            Netbanking: pick any bank, then tap Success on the
+                            demo bank page (easiest in the app)
+                          </li>
+                        ) : (
+                          <li>
+                            UPI ID <code>success@razorpay</code> (or{" "}
+                            <code>failure@razorpay</code> to test a failure)
+                          </li>
+                        )}
                         <li>
                           Card <code>4386 2894 0766 0153</code>, any future
                           expiry, any CVV, then tap Success
                         </li>
-                        <li>Netbanking: pick any bank, then tap Success</li>
+                        {isNativeApp ? (
+                          <li>UPI: shows your UPI apps (GPay, PhonePe...) when they're installed</li>
+                        ) : (
+                          <li>Netbanking: pick any bank, then tap Success</li>
+                        )}
                       </ul>
                     </div>
                   )}
