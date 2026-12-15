@@ -340,6 +340,8 @@ export default function MoneyDonate() {
   const [dragging, setDragging] = useState(false);
 
   const [razorpayKey, setRazorpayKey] = useState("");
+  // "test" = Razorpay demo mode: no real money moves, only test credentials work.
+  const [paymentMode, setPaymentMode] = useState("");
   const [keyLoading, setKeyLoading] = useState(true);
 
   const [busy, setBusy] = useState(false);
@@ -379,6 +381,11 @@ export default function MoneyDonate() {
 
         if (!cancelled) {
           setRazorpayKey(data.key);
+          setPaymentMode(
+            data.mode === "test" || String(data.key).startsWith("rzp_test_")
+              ? "test"
+              : data.mode || ""
+          );
         }
       } catch (err) {
         if (!cancelled) {
@@ -970,9 +977,13 @@ export default function MoneyDonate() {
       checkoutRef.current = checkout;
 
       checkout.on("payment.failed", (response) => {
-        setError(
+        const reason =
           response.error?.description ||
-            "Payment failed. Your donation request remains saved. You can try again."
+          "Payment failed. Your donation request remains saved. You can try again.";
+        setError(
+          paymentMode === "test"
+            ? `${reason} Payments are in TEST mode, so real UPI apps and cards will not work. Use UPI ID success@razorpay or test card 4386 2894 0766 0153.`
+            : reason
         );
         checkoutRef.current = null;
         setBusy(false);
@@ -1775,9 +1786,31 @@ export default function MoneyDonate() {
                     </div>
                   )}
 
+                  {paymentMode === "test" && (
+                    <div className="md-testmode" role="note">
+                      <strong>Test mode: no real money is charged.</strong>
+                      <span>
+                        Real UPI apps and cards won't work. In the Razorpay
+                        window use:
+                      </span>
+                      <ul>
+                        <li>
+                          UPI ID <code>success@razorpay</code> (or{" "}
+                          <code>failure@razorpay</code> to test a failure)
+                        </li>
+                        <li>
+                          Card <code>4386 2894 0766 0153</code>, any future
+                          expiry, any CVV, then tap Success
+                        </li>
+                        <li>Netbanking: pick any bank, then tap Success</li>
+                      </ul>
+                    </div>
+                  )}
+
                   <div className="md-secure">
                     <ShieldCheck size={15} />
                     Secure payment by Razorpay
+                    {paymentMode === "test" ? " (test mode)" : ""}
                   </div>
                 </div>
               </motion.div>
@@ -2027,6 +2060,10 @@ const CSS = `
 .md-done{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:20px;padding:15px;border-radius:16px;font-size:14px;font-weight:800;color:#4ade80;background:rgba(34,197,94,.10);border:1px solid rgba(34,197,94,.35)}
 .md-secure{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;font-size:12px;color:#a3a3a3}
 .md-secure svg{color:#4ade80}
+.md-testmode{display:flex;flex-direction:column;gap:6px;margin-top:14px;padding:12px 14px;border-radius:14px;font-size:12px;line-height:1.6;color:#fde68a;background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.35)}
+.md-testmode strong{color:#facc15;font-size:13px}
+.md-testmode ul{margin:0;padding-left:18px}
+.md-testmode code{padding:1px 5px;border-radius:6px;background:#1a1a1a;color:#fef08a;font-size:11.5px}
 
 /* Next steps */
 .md-next{padding:24px;border-radius:26px}
