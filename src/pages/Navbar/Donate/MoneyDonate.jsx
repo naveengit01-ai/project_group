@@ -1,10 +1,11 @@
 import { BASE_URL } from "../../../api";
 import { isNativeApp } from "../../../lib/native";
+import { WISH_MUSIC_OPTIONS, createWishMusic, defaultMoodFor } from "../../../lib/wishMusic";
 import { registerPlugin } from "@capacitor/core";
 
 // Native Razorpay checkout in the Android app (android/.../RazorpayPlugin.java).
 const NativeRazorpay = registerPlugin("Razorpay");
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -25,6 +26,7 @@ import {
   Phone,
   Search,
   ShieldCheck,
+  Music,
   Sparkles,
   Trash2,
   Upload,
@@ -46,6 +48,7 @@ const INITIAL_FORM = {
   dedicationName: "",
   amount: "",
   donorMessage: "",
+  wishMusic: "auto",
   recipientContactConsent: false,
   termsAccepted: false,
 };
@@ -453,6 +456,38 @@ export default function MoneyDonate() {
   // so payment order is always generated for the current amount & details.
   // --------------------------------------------------
 
+  // --------------------------------------------------
+  // WISH MUSIC: pick a tune for the wishes page, with a short preview
+  // --------------------------------------------------
+
+  const musicPreviewRef = useRef(null);
+  const [previewingMusic, setPreviewingMusic] = useState(null);
+
+  const stopMusicPreview = useCallback(() => {
+    const preview = musicPreviewRef.current;
+    if (preview) {
+      clearTimeout(preview.timer);
+      preview.music.pause();
+      setTimeout(() => preview.music.destroy(), 500);
+      musicPreviewRef.current = null;
+    }
+    setPreviewingMusic(null);
+  }, []);
+
+  useEffect(() => stopMusicPreview, [stopMusicPreview]);
+
+  const chooseWishMusic = (id) => {
+    if (form.wishMusic !== id) setFieldValue("wishMusic", id);
+    stopMusicPreview();
+    if (id === "none") return;
+
+    const music = createWishMusic(id === "auto" ? defaultMoodFor(form.occasionType) : id);
+    if (!music) return;
+    music.start();
+    musicPreviewRef.current = { music, timer: setTimeout(stopMusicPreview, 8000) };
+    setPreviewingMusic(id);
+  };
+
   const setFieldValue = (name, value) => {
     setForm((previous) => ({
       ...previous,
@@ -820,6 +855,7 @@ export default function MoneyDonate() {
   // --------------------------------------------------
 
   const resetForm = () => {
+    stopMusicPreview();
     setForm(INITIAL_FORM);
     setFiles([]);
     refreshPreviews([]);
@@ -1602,6 +1638,43 @@ export default function MoneyDonate() {
                     ))}
                   </div>
                 </div>
+
+                <div className="md-label" style={{ marginTop: 22 }} role="group" aria-labelledby="md-music-label">
+                  <span className="md-label-row">
+                    <span id="md-music-label">
+                      <Music size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
+                      Background music
+                    </span>
+                    <span className="md-hint-inline">Optional · tap to preview</span>
+                  </span>
+                  <div className="md-ideas" style={{ marginTop: 4 }}>
+                    {WISH_MUSIC_OPTIONS.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        disabled={locked}
+                        aria-pressed={form.wishMusic === option.id}
+                        className={`md-chip ${form.wishMusic === option.id ? "active" : ""}`}
+                        onClick={() => chooseWishMusic(option.id)}
+                      >
+                        {option.emoji} {option.label}
+                        {previewingMusic === option.id && " ♪"}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="md-music-note">
+                    {form.wishMusic === "none"
+                      ? "The wishes page will open without music."
+                      : form.wishMusic === "auto"
+                        ? "If you skip this, a tune that suits the occasion plays when they open your wish."
+                        : "This tune plays softly when they open your wish. They can mute it anytime."}
+                    {previewingMusic && (
+                      <button type="button" className="md-music-stop" onClick={stopMusicPreview}>
+                        Stop preview
+                      </button>
+                    )}
+                  </p>
+                </div>
               </Panel>
 
               {/* 04 Media */}
@@ -2019,6 +2092,8 @@ const CSS = `
 .md-chip.active{color:#ffffff;border-color:transparent;background:#16a34a;box-shadow:0 10px 24px -10px rgba(34,197,94,0.24)}
 .md-chip-sep{width:1px;height:20px;background:#222222;margin:0 4px}
 .md-chip-static{padding:5px 11px;border-radius:99px;font-size:11px;font-weight:700;color:#d4d4d4;background:#1a1a1a;border:1px solid #262626}
+.md-music-note{margin-top:10px;font-size:12px;line-height:1.6;color:#737373}
+.md-music-stop{margin-left:8px;padding:0;border:0;background:none;font-size:12px;font-weight:700;color:#4ade80;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .md-ideas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .md-ideas-label{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#4ade80}
 

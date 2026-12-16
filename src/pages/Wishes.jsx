@@ -1,4 +1,5 @@
 import { BASE_URL } from "../api";
+import { createWishMusic, resolveWishMood } from "../lib/wishMusic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
@@ -10,10 +11,12 @@ import {
   Image as ImageIcon,
   ImageOff,
   LockKeyhole,
-  Mail,
   Maximize2,
+  Music,
   RefreshCw,
   RotateCcw,
+  Sparkles,
+  VolumeX,
   X,
 } from "lucide-react";
 
@@ -22,10 +25,12 @@ import {
 // --------------------------------------------------
 
 const API_BASE_URL = BASE_URL;
+const MUSIC_PREF_KEY = "dwjd:wishMusic";
 
 // --------------------------------------------------
 // OCCASION THEMES
-// Each occasion gets its own palette, wording and motion.
+// Each occasion gets its own palette, wording, motion,
+// music mood and interactive keepsake.
 // --------------------------------------------------
 
 const PALETTES = {
@@ -101,6 +106,8 @@ const makeTheme = (palette, extra) => ({
   count: 20,
   burst: true,
   calm: false,
+  keepsake: "love",
+  footer: "Keep smiling",
   coverSub: "Someone made a moment just for you.",
   ...PALETTES[palette],
   ...extra,
@@ -109,7 +116,7 @@ const makeTheme = (palette, extra) => ({
 const THEMES = {
   Birthday: makeTheme("party", {
     emoji: "🎂", greeting: "Happy Birthday", sub: "Today is all about you.",
-    motion: "rise", glyphs: ["🎈", "🎉", "✨", "🎊"], count: 24,
+    motion: "rise", glyphs: ["🎈", "🎉", "✨", "🎊"], count: 24, keepsake: "cake",
   }),
   Wedding: makeTheme("romantic", {
     emoji: "💍", greeting: "Congratulations on your wedding", sub: "Here’s to a lifetime together.",
@@ -159,6 +166,7 @@ const THEMES = {
     emoji: "🕊️", greeting: "Holding you close", sub: "In loving memory, always remembered.",
     motion: "float", glyphs: ["✦", "·", "✧", "🕊️"], burst: false, calm: true, count: 16,
     coverSub: "Someone wanted you to have this.",
+    keepsake: "candle", footer: "Always in our hearts",
   }),
   "Get Well Soon": makeTheme("sunny", {
     emoji: "🌻", greeting: "Get well soon", sub: "Sending you strength and sunshine.",
@@ -221,6 +229,48 @@ const rnd = (n) => {
   return x - Math.floor(x);
 };
 
+// Split text into user-perceived characters (keeps emoji intact).
+const toGraphemes = (text) => {
+  if (typeof Intl !== "undefined" && Intl.Segmenter) {
+    return Array.from(new Intl.Segmenter().segment(text), (s) => s.segment);
+  }
+  return Array.from(text);
+};
+
+const readMusicPref = () => {
+  try {
+    return window.localStorage.getItem(MUSIC_PREF_KEY) !== "off";
+  } catch {
+    return true;
+  }
+};
+
+const saveMusicPref = (on) => {
+  try {
+    window.localStorage.setItem(MUSIC_PREF_KEY, on ? "on" : "off");
+  } catch {
+    // Storage can be unavailable (private mode); the toggle still works.
+  }
+};
+
+const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(
+    () => typeof window !== "undefined" && !!window.matchMedia?.(REDUCED_QUERY).matches
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia?.(REDUCED_QUERY);
+    if (!mq) return undefined;
+    const onChange = () => setReduced(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+
+  return reduced;
+}
+
 // --------------------------------------------------
 // MEDIA URL HANDLING
 //
@@ -274,59 +324,153 @@ const getOriginalLink = (item) => {
 // --------------------------------------------------
 
 const STYLES = `
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Fraunces:opsz,wght@9..144,500;9..144,700;9..144,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
-.wx-root { font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif; }
+.wx-root { font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 .wx-display { font-family: 'Fraunces', Georgia, serif; font-optical-sizing: auto; }
+.wx-hand { font-family: 'Caveat', 'Segoe Print', cursive; }
 
-.wx-bg {
-  background:
-    #141414;
-}
-.wx-grad { background: linear-gradient(90deg, var(--c1), var(--c2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.wx-btn { background: linear-gradient(90deg, var(--c1), var(--c2)); color: #a5b4fc; box-shadow: 0 12px 34px -10px var(--c1); }
-.wx-glass { background: #141414; border: 1px solid #262626; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* ---------- background ---------- */
+.wx-aurora { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: linear-gradient(160deg, var(--bg1), var(--bg2)); }
+.wx-aurora::before, .wx-aurora::after { content: ""; position: absolute; width: 80vmax; height: 80vmax; border-radius: 50%; will-change: transform; }
+.wx-aurora::before { background: radial-gradient(circle, var(--glow1), transparent 62%); top: -35vmax; left: -25vmax; animation: wx-drift1 22s ease-in-out infinite alternate; }
+.wx-aurora::after { background: radial-gradient(circle, var(--glow2), transparent 62%); bottom: -40vmax; right: -30vmax; animation: wx-drift2 27s ease-in-out infinite alternate; }
+@keyframes wx-drift1 { to { transform: translate(22vw, 16vh) scale(1.15); } }
+@keyframes wx-drift2 { to { transform: translate(-18vw, -14vh) scale(1.1); } }
 
+.wx-stars { position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    radial-gradient(1.2px 1.2px at 20px 30px, rgba(255,255,255,.7), transparent),
+    radial-gradient(1px 1px at 120px 90px, rgba(255,255,255,.5), transparent),
+    radial-gradient(1.4px 1.4px at 200px 160px, rgba(255,255,255,.6), transparent),
+    radial-gradient(1px 1px at 60px 200px, rgba(255,255,255,.45), transparent);
+  background-size: 240px 240px; animation: wx-twinkle 5s ease-in-out infinite alternate; }
+@keyframes wx-twinkle { from { opacity: .35; } to { opacity: .9; } }
+
+.wx-spot { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 30%), rgba(255,255,255,.07), transparent 60%); }
+
+/* ---------- surfaces ---------- */
+.wx-grad { background-image: linear-gradient(90deg, var(--c1), var(--c2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.wx-shimmer { background-image: linear-gradient(100deg, var(--c1) 0%, var(--c2) 35%, #fff 50%, var(--c2) 65%, var(--c1) 100%); background-size: 250% 100%; }
+.wx-btn { background: linear-gradient(90deg, var(--c1), var(--c2)); color: #1a1026; box-shadow: 0 14px 38px -12px var(--c1); }
+.wx-glass { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+
+/* ---------- ambient particles ---------- */
 .wx-p { position: absolute; will-change: transform; animation-iteration-count: infinite; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.22)); }
 .wx-p-fall { animation-name: wx-fall; animation-timing-function: linear; }
 .wx-p-rise { animation-name: wx-rise; animation-timing-function: linear; }
 .wx-p-float { animation-name: wx-float; animation-timing-function: ease-in-out; }
-
 @keyframes wx-fall { 0% { transform: translate3d(0,-12vh,0) rotate(0); } 50% { transform: translate3d(34px,55vh,0) rotate(180deg); } 100% { transform: translate3d(-22px,112vh,0) rotate(360deg); } }
 @keyframes wx-rise { 0% { transform: translate3d(0,112vh,0) rotate(-8deg); } 50% { transform: translate3d(28px,50vh,0) rotate(8deg); } 100% { transform: translate3d(-14px,-14vh,0) rotate(-6deg); } }
 @keyframes wx-float { 0%,100% { transform: translate3d(0,0,0); opacity: .15; } 50% { transform: translate3d(14px,-42px,0); opacity: .85; } }
+
+/* ---------- envelope ---------- */
+.wx-env { position: relative; display: block; width: min(290px, 78vw); aspect-ratio: 3 / 2; margin: 0 auto; perspective: 1000px; background: none; border: 0; padding: 0; cursor: pointer; }
+.wx-env > span { position: absolute; display: block; }
+.wx-env-shadow { left: 10%; right: 10%; bottom: -30px; height: 18px; border-radius: 50%; background: rgba(0,0,0,.5); filter: blur(10px); }
+.wx-env-back { inset: 0; border-radius: 14px; background: linear-gradient(160deg, #eadfce, #cfbb9e); box-shadow: 0 30px 60px -20px rgba(0,0,0,.7), 0 0 90px -18px var(--c1); }
+.wx-env-letter { left: 7%; right: 7%; top: 7%; height: 86%; z-index: 2; border-radius: 10px; background: #fffdf8; box-shadow: 0 6px 18px rgba(0,0,0,.18); display: flex !important; flex-direction: column; align-items: center; padding-top: 9%; gap: 9px; }
+.wx-env-letter-emoji { font-size: clamp(30px, 9vw, 42px); line-height: 1; }
+.wx-env-line { display: block; width: 60%; height: 6px; border-radius: 9px; background: linear-gradient(90deg, var(--c1), var(--c2)); opacity: .6; }
+.wx-env-line.short { width: 38%; }
+.wx-env-front { inset: 0; z-index: 3; border-radius: 14px; background: linear-gradient(135deg, var(--glow1), var(--glow2)), linear-gradient(200deg, #f7efe3, #e3d1b6); clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%); }
+.wx-env-flap { left: 0; right: 0; top: 0; height: 58%; z-index: 4; transform-origin: 50% 0; border-radius: 14px 14px 0 0; background: linear-gradient(135deg, var(--glow2), var(--glow1)), linear-gradient(180deg, #efe4d2, #d6c2a4); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.wx-env-seal { left: 50%; top: 58%; z-index: 5; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; display: flex !important; align-items: center; justify-content: center; font-size: 24px; color: #1a1026;
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.6), transparent 42%), linear-gradient(135deg, var(--c1), var(--c2));
+  box-shadow: 0 8px 18px rgba(0,0,0,.35), inset 0 -4px 8px rgba(0,0,0,.18), 0 0 0 4px rgba(255,255,255,.25);
+  animation: wx-seal-pulse 2.4s ease-in-out infinite; }
+@keyframes wx-seal-pulse { 0%,100% { box-shadow: 0 8px 18px rgba(0,0,0,.35), inset 0 -4px 8px rgba(0,0,0,.18), 0 0 0 4px rgba(255,255,255,.25); } 50% { box-shadow: 0 8px 18px rgba(0,0,0,.35), inset 0 -4px 8px rgba(0,0,0,.18), 0 0 0 10px rgba(255,255,255,0); } }
+
+.wx-env.is-opening .wx-env-seal { animation: wx-seal-pop .4s ease-in forwards; }
+.wx-env.is-opening .wx-env-flap { animation: wx-flap-open .6s .3s cubic-bezier(.5,0,.3,1) forwards; }
+.wx-env.is-opening .wx-env-letter { animation: wx-letter-up .75s .8s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes wx-seal-pop { 0% { transform: scale(1); } 40% { transform: scale(1.3) rotate(-12deg); } 100% { transform: scale(0) rotate(30deg); opacity: 0; } }
+@keyframes wx-flap-open { 0% { transform: rotateX(0); z-index: 4; } 49% { z-index: 4; } 50% { z-index: 1; } 100% { transform: rotateX(180deg); z-index: 1; } }
+@keyframes wx-letter-up { to { transform: translateY(-58%); } }
+
+/* ---------- motion helpers ---------- */
 @keyframes wx-bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
-@keyframes wx-wiggle { 0%,55%,100% { transform: rotate(0); } 60% { transform: rotate(-9deg); } 68% { transform: rotate(9deg); } 76% { transform: rotate(-6deg); } 84% { transform: rotate(5deg); } }
-@keyframes wx-ring { 0% { transform: scale(.85); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
-@keyframes wx-shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-8px) rotate(-1.5deg); } 40% { transform: translateX(8px) rotate(1.5deg); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
-@keyframes wx-tick { from { transform: translateY(-30%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes wx-shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-9px) rotate(-2deg); } 40% { transform: translateX(9px) rotate(2deg); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+@keyframes wx-tick { from { transform: translateY(-35%) rotateX(70deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes wx-in { from { opacity: 0; transform: translateY(26px) scale(.98); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes wx-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes wx-cover-out { 0% { opacity: 1; transform: scale(1); filter: none; } 100% { opacity: 0; transform: scale(1.18); filter: blur(10px); } }
-@keyframes wx-orb-open { 0% { transform: scale(1); } 40% { transform: scale(.88); } 100% { transform: scale(1.6); } }
-@keyframes wx-burst { 0% { transform: translate(-50%,-50%) scale(.4) rotate(0); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 140px)) rotate(var(--r)) scale(1); opacity: 0; } }
-@keyframes wx-glow-ring { 0% { transform: translate(-50%,-50%) scale(.2); opacity: .8; } 100% { transform: translate(-50%,-50%) scale(5); opacity: 0; } }
+@keyframes wx-cover-out { 0% { opacity: 1; transform: scale(1); filter: none; } 100% { opacity: 0; transform: scale(1.15); filter: blur(10px); } }
+@keyframes wx-burst { 0% { transform: translate(-50%,-50%) scale(.4) rotate(0); opacity: 0; } 4% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y) + 140px)) rotate(var(--r)) scale(1); opacity: 0; } }
+@keyframes wx-glow-ring { 0% { transform: translate(-50%,-50%) scale(.2); opacity: 0; } 5% { opacity: .8; } 100% { transform: translate(-50%,-50%) scale(5); opacity: 0; } }
 @keyframes wx-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes wx-sheen { from { background-position: 125% 0; } to { background-position: -125% 0; } }
+@keyframes wx-char { from { opacity: 0; transform: translateY(.55em) rotate(10deg) scale(.6); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes wx-pop { from { opacity: 0; transform: scale(.7) translateY(10px); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes wx-spin { to { transform: rotate(360deg); } }
+@keyframes wx-blink { 50% { opacity: 0; } }
+@keyframes wx-spark { 0% { transform: translate(-50%,-50%) scale(.3); opacity: 1; } 100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--r)) scale(1); opacity: 0; } }
+@keyframes wx-final { 0% { transform: scale(1.9); opacity: 0; } 25% { opacity: .95; } 100% { transform: scale(.55); opacity: 0; } }
+@keyframes wx-beat { 0%,100% { transform: scale(1); } 15% { transform: scale(1.08); } 30% { transform: scale(.98); } 45% { transform: scale(1.05); } }
+@keyframes wx-eq { 0%,100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+@keyframes wx-develop { from { filter: sepia(.9) brightness(1.6) blur(6px); opacity: .3; } to { filter: none; opacity: 1; } }
 
 .wx-bob { animation: wx-bob 4s ease-in-out infinite; }
-.wx-wiggle { animation: wx-wiggle 3.2s ease-in-out infinite; transform-origin: 50% 80%; }
-.wx-ring { animation: wx-ring 2.8s ease-out infinite; }
 .wx-shake { animation: wx-shake .5s ease; }
-.wx-tick { animation: wx-tick .35s ease-out both; }
+.wx-tick { animation: wx-tick .4s cubic-bezier(.2,.8,.2,1) both; }
 .wx-in { opacity: 0; animation: wx-in .9s cubic-bezier(.2,.7,.2,1) forwards; }
 .wx-fade { animation: wx-fade .6s ease both; }
-.wx-cover-out { animation: wx-cover-out .9s ease-in forwards; pointer-events: none; }
-.wx-orb-open { animation: wx-orb-open .9s ease-in forwards; }
-.wx-burst { position: fixed; left: 50%; top: 45%; border-radius: 2px; animation: wx-burst 1.9s cubic-bezier(.15,.8,.3,1) forwards; pointer-events: none; z-index: 50; }
-.wx-glow-ring { position: fixed; left: 50%; top: 45%; width: 120px; height: 120px; border-radius: 9999px; border: 2px solid var(--c1); animation: wx-glow-ring 2.2s ease-out forwards; pointer-events: none; z-index: 50; }
-.wx-skel { background: #141414; background-size: 200% 100%; animation: wx-shimmer 1.5s linear infinite; }
+.wx-cover-out { animation: wx-cover-out .6s 1.3s ease-in forwards; pointer-events: none; }
+.wx-burst { position: fixed; left: 50%; top: 40%; opacity: 0; animation: wx-burst 1.9s cubic-bezier(.15,.8,.3,1) both; pointer-events: none; z-index: 50; }
+.wx-glow-ring { position: fixed; left: 50%; top: 40%; width: 120px; height: 120px; border-radius: 9999px; border: 2px solid var(--c1); opacity: 0; animation: wx-glow-ring 2.2s ease-out both; pointer-events: none; z-index: 50; }
+.wx-skel { background: linear-gradient(90deg, rgba(255,255,255,.06), rgba(255,255,255,.16), rgba(255,255,255,.06)); background-size: 200% 100%; animation: wx-shimmer 1.5s linear infinite; }
+.wx-char { display: inline-block; opacity: 0; animation: wx-char .75s cubic-bezier(.2,.8,.2,1.2) forwards; }
+.wx-name { display: block; animation: wx-pop .9s cubic-bezier(.2,.8,.2,1) both, wx-sheen 6s linear infinite; }
+.wx-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -0.15em; background: var(--c1); animation: wx-blink 1s steps(1) infinite; }
+.wx-spark { position: fixed; pointer-events: none; z-index: 55; animation: wx-spark 1.05s cubic-bezier(.2,.8,.3,1) forwards; }
+.wx-final { font-size: 42vmin; font-weight: 800; line-height: 1; animation: wx-final 1s ease-out forwards; }
+.wx-beat { animation: wx-beat 1.6s ease-in-out infinite; }
+.wx-tilt { transition: transform .3s ease-out; transform-style: preserve-3d; }
+
+/* ---------- hero halo ---------- */
+.wx-halo { position: relative; width: 132px; height: 132px; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+.wx-halo::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, var(--c1), var(--c2), transparent 55%, var(--c1)); -webkit-mask: radial-gradient(circle, transparent 60%, #000 62%); mask: radial-gradient(circle, transparent 60%, #000 62%); animation: wx-spin 7s linear infinite; opacity: .85; }
+.wx-halo::after { content: ""; position: absolute; inset: 14px; border-radius: 50%; background: radial-gradient(circle, var(--glow1), transparent 70%); }
+
+/* ---------- polaroids ---------- */
+.wx-polaroid { background: #fffdf8; padding: 10px 10px 0; border-radius: 6px; box-shadow: 0 28px 50px -22px rgba(0,0,0,.8); transform: rotate(var(--rot)); transition: transform .45s cubic-bezier(.2,.8,.2,1), box-shadow .45s; }
+.wx-polaroid:hover { transform: rotate(0) translateY(-8px) scale(1.02); box-shadow: 0 40px 70px -24px rgba(0,0,0,.85); }
+.wx-develop { animation: wx-develop 1.8s ease-out both; }
+
+/* ---------- birthday cake ---------- */
+.wx-cake { position: relative; width: 220px; margin: 0 auto; }
+.wx-candles { position: relative; z-index: 2; display: flex; justify-content: center; align-items: flex-end; gap: 20px; height: 76px; margin-bottom: -4px; }
+.wx-candle { position: relative; width: 12px; height: 44px; border: 0; padding: 0; border-radius: 4px; cursor: pointer; background: repeating-linear-gradient(45deg, #fff 0 6px, var(--c1) 6px 12px); box-shadow: inset -3px 0 0 rgba(0,0,0,.08); }
+.wx-candle::before { content: ""; position: absolute; inset: -34px -10px -6px; }
+.wx-candle.tall { width: 18px; height: 70px; background: linear-gradient(90deg, #f8fafc, #e2e8f0); }
+.wx-flame { position: absolute; left: 50%; bottom: 100%; width: 14px; height: 24px; margin: 0 0 3px -7px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; transform-origin: 50% 100%;
+  background: radial-gradient(circle at 50% 72%, #fff 0 16%, #fde047 30%, #fb923c 62%, rgba(251,146,60,0) 72%);
+  box-shadow: 0 0 26px 8px rgba(253,186,116,.45); animation: wx-flicker .9s ease-in-out infinite alternate; transition: opacity .25s, transform .25s; }
+.wx-flame.is-out { opacity: 0; transform: scale(.2) translateY(6px); animation: none; }
+.wx-flame.is-new { animation: wx-ignite .6s ease-out, wx-flicker .9s .6s ease-in-out infinite alternate; }
+@keyframes wx-flicker { 0% { transform: rotate(-3deg) scaleY(1); } 50% { transform: rotate(2deg) scaleY(1.1); } 100% { transform: rotate(-1deg) scaleY(.93); } }
+@keyframes wx-ignite { from { transform: scale(0); opacity: 0; } 60% { transform: scale(1.3); opacity: 1; } to { transform: scale(1); } }
+.wx-smoke { position: absolute; left: 50%; bottom: 100%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: rgba(226,232,240,.6); filter: blur(3px); animation: wx-smoke 1.6s ease-out forwards; pointer-events: none; }
+@keyframes wx-smoke { 0% { transform: translate(0,0) scale(.6); opacity: .8; } 100% { transform: translate(10px,-64px) scale(2.8); opacity: 0; } }
+.wx-icing { position: relative; z-index: 1; height: 26px; border-radius: 14px 14px 6px 6px; background: #fff7ed; }
+.wx-icing::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 16px; background: radial-gradient(circle at 10px 0, #fff7ed 9px, transparent 10px) 0 0 / 27px 16px repeat-x; }
+.wx-sponge { height: 72px; margin-top: -6px; border-radius: 0 0 12px 12px; background: radial-gradient(circle at 30% 60%, rgba(255,255,255,.5) 2px, transparent 3px) 0 0 / 26px 22px, linear-gradient(180deg, var(--c1), var(--c2)); box-shadow: inset 0 -10px 0 rgba(0,0,0,.12); }
+.wx-plate { height: 14px; margin: -3px -20px 0; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 12px 30px rgba(0,0,0,.45); }
+.wx-candle-glow { position: absolute; left: 50%; top: 0; width: 240px; height: 240px; margin-left: -120px; margin-top: -90px; border-radius: 50%; background: radial-gradient(circle, rgba(253,186,116,.28), transparent 65%); pointer-events: none; transition: opacity .8s; }
+
+/* ---------- music button ---------- */
+.wx-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.wx-eq i { display: block; width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: 50% 100%; animation: wx-eq .9s ease-in-out infinite; }
+.wx-eq i:nth-child(2) { animation-delay: -.3s; } .wx-eq i:nth-child(3) { animation-delay: -.6s; } .wx-eq i:nth-child(4) { animation-delay: -.15s; }
 
 .wx-root :focus-visible { outline: 2px solid var(--c1); outline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .wx-p, .wx-bob, .wx-wiggle, .wx-ring, .wx-shake, .wx-tick, .wx-fade, .wx-skel, .wx-burst, .wx-glow-ring, .wx-orb-open { animation: none !important; }
-  .wx-in { animation: none !important; opacity: 1 !important; }
-  .wx-cover-out { animation-duration: .01s !important; }
+  .wx-p, .wx-bob, .wx-shake, .wx-tick, .wx-fade, .wx-skel, .wx-burst, .wx-glow-ring, .wx-beat, .wx-eq i,
+  .wx-aurora::before, .wx-aurora::after, .wx-stars, .wx-halo::before, .wx-env-seal, .wx-flame, .wx-smoke, .wx-spark, .wx-final, .wx-develop { animation: none !important; }
+  .wx-burst, .wx-glow-ring, .wx-spark, .wx-final, .wx-smoke { display: none !important; }
+  .wx-in, .wx-char, .wx-name { animation: none !important; opacity: 1 !important; }
+  .wx-env.is-opening span, .wx-cover-out { animation-duration: .01s !important; animation-delay: 0s !important; }
+  .wx-polaroid, .wx-tilt { transition: none !important; }
 }
 `;
 
@@ -379,6 +523,9 @@ function Particles({ theme }) {
 }
 
 function ThemeShell({ theme, children }) {
+  const spotRef = useRef(null);
+  const frame = useRef(0);
+
   const vars = {
     "--bg1": theme.bg1,
     "--bg2": theme.bg2,
@@ -388,23 +535,40 @@ function ThemeShell({ theme, children }) {
     "--c2": theme.c2,
   };
 
+  // A soft light that follows the mouse (desktop only).
+  const onPointerMove = (event) => {
+    if (event.pointerType !== "mouse" || !spotRef.current) return;
+    const { clientX, clientY } = event;
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      spotRef.current?.style.setProperty("--mx", `${clientX}px`);
+      spotRef.current?.style.setProperty("--my", `${clientY}px`);
+    });
+  };
+
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
   return (
     <div
-      className="wx-root wx-bg relative min-h-screen overflow-x-hidden text-white"
+      className="wx-root relative min-h-screen overflow-x-hidden text-white"
       style={vars}
+      onPointerMove={onPointerMove}
     >
+      <div aria-hidden="true" className="wx-aurora" />
+      <div aria-hidden="true" className="wx-stars" />
+      <div aria-hidden="true" className="wx-spot" ref={spotRef} />
       <Particles theme={theme} />
       <div className="relative z-10">{children}</div>
     </div>
   );
 }
 
-function Burst({ theme }) {
+function Burst({ theme, delay = 0 }) {
   const pieces = useMemo(() => {
     if (!theme.burst) return [];
-    return Array.from({ length: 70 }, (_, i) => {
+    return Array.from({ length: 80 }, (_, i) => {
       const angle = rnd(i + 3) * Math.PI * 2;
-      const dist = 140 + rnd(i + 9) * 380;
+      const dist = 140 + rnd(i + 9) * 400;
       return {
         id: i,
         x: Math.cos(angle) * dist,
@@ -412,6 +576,7 @@ function Burst({ theme }) {
         r: (rnd(i + 17) - 0.5) * 900,
         w: 6 + rnd(i + 5) * 6,
         h: 8 + rnd(i + 7) * 10,
+        round: i % 4 === 0,
         color: theme.confetti[i % theme.confetti.length],
         delay: rnd(i + 29) * 0.15,
       };
@@ -420,7 +585,7 @@ function Burst({ theme }) {
 
   return (
     <div aria-hidden="true">
-      <span className="wx-glow-ring" />
+      <span className="wx-glow-ring" style={{ animationDelay: `${delay}s` }} />
       {pieces.map((p) => (
         <span
           key={p.id}
@@ -430,9 +595,10 @@ function Burst({ theme }) {
             "--y": `${p.y}px`,
             "--r": `${p.r}deg`,
             width: p.w,
-            height: p.h,
+            height: p.round ? p.w : p.h,
+            borderRadius: p.round ? "50%" : 2,
             background: p.color,
-            animationDelay: `${p.delay}s`,
+            animationDelay: `${delay + p.delay}s`,
           }}
         />
       ))}
@@ -440,27 +606,141 @@ function Burst({ theme }) {
   );
 }
 
-function Orb({ emoji, opening, children }) {
+// Glyphs that fly out from a point: taps, celebrations.
+function useSparks(theme, reduced) {
+  const [sparks, setSparks] = useState([]);
+  const nextId = useRef(0);
+
+  const spawn = useCallback(
+    (x, y, { count = 7, glyphs = theme.glyphs, spread = 90, size = [14, 26] } = {}) => {
+      if (reduced) return;
+
+      const batch = Array.from({ length: count }, () => {
+        nextId.current += 1;
+        const id = nextId.current;
+        const angle = Math.random() * Math.PI * 2;
+        const dist = spread * (0.45 + Math.random() * 0.55);
+        return {
+          id,
+          x,
+          y,
+          dx: Math.cos(angle) * dist,
+          dy: Math.sin(angle) * dist - spread * 0.4,
+          r: (Math.random() - 0.5) * 140,
+          glyph: glyphs[id % glyphs.length],
+          size: size[0] + Math.random() * (size[1] - size[0]),
+        };
+      });
+
+      const ids = new Set(batch.map((b) => b.id));
+      setSparks((list) => [...list.slice(-100), ...batch]);
+      setTimeout(() => setSparks((list) => list.filter((s) => !ids.has(s.id))), 1150);
+    },
+    [theme, reduced]
+  );
+
+  const layer = (
+    <div aria-hidden="true">
+      {sparks.map((s) => (
+        <span
+          key={s.id}
+          className="wx-spark"
+          style={{
+            left: s.x,
+            top: s.y,
+            fontSize: s.size,
+            "--dx": `${s.dx}px`,
+            "--dy": `${s.dy}px`,
+            "--r": `${s.r}deg`,
+          }}
+        >
+          {s.glyph}
+        </span>
+      ))}
+    </div>
+  );
+
+  return [spawn, layer];
+}
+
+// Gentle 3D tilt toward the mouse (no effect on touch).
+function Tilt({ children, className = "", max = 5 }) {
+  const ref = useRef(null);
+
+  const onMove = (event) => {
+    if (event.pointerType !== "mouse" || !ref.current) return;
+    if (window.matchMedia?.(REDUCED_QUERY).matches) return;
+    const r = ref.current.getBoundingClientRect();
+    const px = (event.clientX - r.left) / r.width - 0.5;
+    const py = (event.clientY - r.top) / r.height - 0.5;
+    ref.current.style.transform = `perspective(900px) rotateX(${-py * max}deg) rotateY(${px * max}deg)`;
+  };
+
+  const onLeave = () => {
+    if (ref.current) ref.current.style.transform = "";
+  };
+
   return (
-    <div className="relative mx-auto flex h-36 w-36 items-center justify-center">
-      <span
-        className="wx-ring absolute inset-0 rounded-full border"
-        style={{ borderColor: "var(--c1)" }}
-      />
-      <span
-        className="wx-ring absolute inset-0 rounded-full border"
-        style={{ borderColor: "var(--c2)", animationDelay: "1.4s" }}
-      />
-      <div
-        className={`wx-glass flex h-32 w-32 items-center justify-center rounded-full shadow-2xl ${
-          opening ? "wx-orb-open" : "wx-bob"
-        }`}
-        style={{ boxShadow: "0 0 70px -10px var(--c1)" }}
-      >
-        <span className={`text-6xl ${opening ? "" : "wx-wiggle"}`}>{emoji}</span>
-      </div>
+    <div ref={ref} onPointerMove={onMove} onPointerLeave={onLeave} className={`wx-tilt ${className}`}>
       {children}
     </div>
+  );
+}
+
+function Envelope({ emoji, opening = false, locked = false, onClick, label, disabled }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className={`wx-env ${opening ? "is-opening" : "wx-bob"}`}
+    >
+      <span className="wx-env-shadow" />
+      <span className="wx-env-back" />
+      <span className="wx-env-letter">
+        <span className="wx-env-letter-emoji">{emoji}</span>
+        <span className="wx-env-line" />
+        <span className="wx-env-line short" />
+      </span>
+      <span className="wx-env-front" />
+      <span className="wx-env-flap" />
+      <span className="wx-env-seal">
+        {locked ? <LockKeyhole size={22} strokeWidth={2.4} /> : emoji}
+      </span>
+    </button>
+  );
+}
+
+function SplitText({ text, start = 0, step = 0.03 }) {
+  const words = useMemo(() => {
+    let index = 0;
+    return text.split(" ").map((word) =>
+      toGraphemes(word).map((ch) => {
+        index += 1;
+        return { ch, delay: start + index * step };
+      })
+    );
+  }, [text, start, step]);
+
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden="true">
+        {words.map((chars, w) => (
+          <span key={w}>
+            <span className="inline-block whitespace-nowrap">
+              {chars.map((c, i) => (
+                <span key={i} className="wx-char" style={{ animationDelay: `${c.delay}s` }}>
+                  {c.ch}
+                </span>
+              ))}
+            </span>
+            {w < words.length - 1 ? " " : ""}
+          </span>
+        ))}
+      </span>
+    </>
   );
 }
 
@@ -469,12 +749,10 @@ function LoadingScreen() {
     <ThemeShell theme={DEFAULT_THEME}>
       <main className="flex min-h-screen items-center justify-center px-5">
         <div className="text-center">
-          <RefreshCw
-            size={38}
-            className="mx-auto animate-spin"
-            style={{ color: "var(--c1)" }}
-          />
-          <p className="mt-5 text-sm font-semibold text-slate-900">
+          <div className="wx-halo">
+            <span className="relative z-10 text-5xl">✉️</span>
+          </div>
+          <p className="mt-6 text-sm font-semibold text-white/80">
             Preparing your surprise...
           </p>
         </div>
@@ -496,7 +774,7 @@ function ErrorScreen({ message, onRetry }) {
             We couldn’t open this page
           </h1>
 
-          <p className="mt-3 text-sm leading-7 text-slate-700">{message}</p>
+          <p className="mt-3 text-sm leading-7 text-white/70">{message}</p>
 
           {onRetry && (
             <button
@@ -527,14 +805,14 @@ const HINTS = [
 
 function CountdownBox({ value, label }) {
   return (
-    <div className="wx-glass min-w-0 rounded-2xl px-2 py-4 text-center shadow-lg sm:px-5 sm:py-6">
+    <div className="wx-glass min-w-0 rounded-2xl px-2 py-4 text-center shadow-lg [perspective:400px] sm:px-5 sm:py-6">
       <p
         key={value}
         className="wx-tick wx-display text-3xl font-extrabold tabular-nums text-white sm:text-5xl"
       >
         {String(value).padStart(2, "0")}
       </p>
-      <p className="mt-2 text-[11px] font-semibold text-slate-500 sm:text-xs">
+      <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-white/50 sm:text-xs">
         {label}
       </p>
     </div>
@@ -545,31 +823,52 @@ function LockedWish({ wish, countdown, theme }) {
   const [nudge, setNudge] = useState(0);
   const hint = HINTS[nudge % HINTS.length];
 
+  const finalSeconds =
+    !countdown.expired &&
+    countdown.days === 0 &&
+    countdown.hours === 0 &&
+    countdown.minutes === 0 &&
+    countdown.seconds <= 10;
+
   return (
     <ThemeShell theme={theme}>
-      <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col items-center justify-center px-4 py-14 text-center">
-        <Orb emoji={theme.emoji}>
-          <span
-            className="wx-glass absolute -bottom-1 -right-1 flex h-10 w-10 items-center justify-center rounded-full"
-            style={{ color: "var(--c1)" }}
-          >
-            <LockKeyhole size={18} />
+      {finalSeconds && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center"
+        >
+          <span key={countdown.seconds} className="wx-final wx-display wx-grad">
+            {countdown.seconds}
           </span>
-        </Orb>
+        </div>
+      )}
 
-        <h1 className="wx-display mt-10 text-4xl font-extrabold leading-tight sm:text-6xl">
+      <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col items-center justify-center px-4 py-14 text-center">
+        <div key={nudge} className={`w-full ${nudge > 0 ? "wx-shake" : ""}`}>
+          <Envelope
+            emoji={theme.emoji}
+            locked
+            label="Sealed surprise. Tap to try peeking."
+            onClick={() => setNudge((n) => n + 1)}
+          />
+        </div>
+        <p className="mt-10 min-h-[1.5rem] text-sm text-white/60" aria-live="polite">
+          {hint}
+        </p>
+
+        <h1 className="wx-display mt-6 text-4xl font-extrabold leading-tight sm:text-6xl">
           Hey {wish?.recipientName || "there"},
           <span className="wx-grad mt-1 block">something special is waiting.</span>
         </h1>
 
-        <p className="mx-auto mt-5 max-w-xl text-base leading-8 text-slate-700 sm:text-lg">
+        <p className="mx-auto mt-5 max-w-xl text-base leading-8 text-white/70 sm:text-lg">
           Someone prepared a surprise just for you. It opens at exactly the
           right moment.
         </p>
 
         {wish?.occasionTitle && (
           <div className="wx-glass mt-7 w-full max-w-lg rounded-2xl p-5">
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-white/55">
               {theme.emoji} {wish.occasionType}
             </p>
             <p className="wx-display mt-1 text-xl font-bold text-white">
@@ -580,9 +879,9 @@ function LockedWish({ wish, countdown, theme }) {
 
         {/* Countdown */}
         <div className="mt-10 w-full">
-          <div className="mb-5 flex items-center justify-center gap-2 text-sm font-semibold text-slate-700">
+          <div className="mb-5 flex items-center justify-center gap-2 text-sm font-semibold text-white/75">
             <Clock size={17} />
-            Your surprise opens in
+            {finalSeconds ? "Here it comes…" : "Your surprise opens in"}
           </div>
 
           <div className="grid grid-cols-4 gap-2 sm:gap-4">
@@ -593,49 +892,21 @@ function LockedWish({ wish, countdown, theme }) {
           </div>
         </div>
 
-        {/* Sealed envelope teaser */}
-        <div
-          key={nudge}
-          className={`mt-10 w-full max-w-sm ${nudge > 0 ? "wx-shake" : ""}`}
-        >
-          <button
-            type="button"
-            onClick={() => setNudge((n) => n + 1)}
-            className="wx-glass group relative w-full overflow-hidden rounded-2xl p-5 text-left transition hover:-translate-y-0.5"
-            aria-label="Try to peek inside"
-          >
-            <div className="flex items-center gap-4">
-              <span
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white"
-                style={{ color: "var(--c1)" }}
-              >
-                <Mail size={22} />
-              </span>
-              <div className="min-w-0 flex-1 space-y-2">
-                <span className="wx-skel block h-2.5 w-4/5 rounded-full" />
-                <span className="wx-skel block h-2.5 w-3/5 rounded-full" />
-              </div>
-              <LockKeyhole size={18} className="shrink-0 text-slate-500" />
-            </div>
-            <p className="mt-4 text-sm text-slate-700">{hint}</p>
-          </button>
-        </div>
-
-        <div className="wx-glass mt-6 flex w-full max-w-lg items-center justify-center gap-3 rounded-2xl p-4 text-left">
+        <div className="wx-glass mt-8 flex w-full max-w-lg items-center justify-center gap-3 rounded-2xl p-4 text-left">
           <CalendarDays
             size={22}
             className="shrink-0"
             style={{ color: "var(--c1)" }}
           />
           <div>
-            <p className="text-xs text-slate-500">Opens on (IST)</p>
+            <p className="text-xs text-white/50">Opens on (IST)</p>
             <p className="mt-1 text-sm font-semibold text-white">
               {formatDate(wish?.scheduledAt)}
             </p>
           </div>
         </div>
 
-        <p className="mt-8 text-xs text-slate-400">Made with love through DWJD</p>
+        <p className="mt-8 text-xs text-white/40">Made with love through DWJD</p>
       </main>
     </ThemeShell>
   );
@@ -645,21 +916,27 @@ function LockedWish({ wish, countdown, theme }) {
 // PUBLISHED STATE: the reveal
 // --------------------------------------------------
 
-function GiftCover({ wish, theme, opening, onOpen }) {
+function GiftCover({ wish, theme, opening, onOpen, hasMusic }) {
   return (
     <main
-      className={`flex min-h-screen flex-col items-center justify-center px-5 text-center ${
+      className={`flex min-h-screen flex-col items-center justify-center px-5 py-14 text-center ${
         opening ? "wx-cover-out" : ""
       }`}
     >
-      <Orb emoji={theme.emoji} opening={opening} />
+      <Envelope
+        emoji={theme.emoji}
+        opening={opening}
+        disabled={opening}
+        label="Open your surprise"
+        onClick={onOpen}
+      />
 
-      <h1 className="wx-display mt-10 text-4xl font-extrabold leading-tight sm:text-6xl">
+      <h1 className="wx-display mt-16 text-4xl font-extrabold leading-tight sm:text-6xl">
         {wish.recipientName || "Hey there"},
         <span className="wx-grad mt-1 block">this one’s for you.</span>
       </h1>
 
-      <p className="mx-auto mt-5 max-w-md text-base leading-8 text-slate-700">
+      <p className="mx-auto mt-5 max-w-md text-base leading-8 text-white/70">
         {theme.coverSub}
       </p>
 
@@ -673,7 +950,13 @@ function GiftCover({ wish, theme, opening, onOpen }) {
         Open your surprise
       </button>
 
-      <p className="mt-6 text-xs text-slate-400">Made with love through DWJD</p>
+      {hasMusic && (
+        <p className="mt-5 flex items-center gap-1.5 text-xs text-white/50">
+          <Music size={13} /> Best with sound on
+        </p>
+      )}
+
+      <p className="mt-8 text-xs text-white/40">Made with love through DWJD</p>
     </main>
   );
 }
@@ -682,14 +965,14 @@ function FailedTile({ item, onRetry }) {
   const link = getOriginalLink(item);
 
   return (
-    <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-2xl bg-black/25 px-5 text-center">
-      <ImageOff size={30} className="text-slate-400" />
-      <p className="text-sm text-slate-700">This memory couldn’t be loaded.</p>
+    <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-3 rounded-sm bg-slate-800 px-5 text-center">
+      <ImageOff size={30} className="text-white/50" />
+      <p className="text-sm text-white/75">This memory couldn’t be loaded.</p>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button
           type="button"
           onClick={onRetry}
-          className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white"
+          className="rounded-lg border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
         >
           Try again
         </button>
@@ -698,7 +981,7 @@ function FailedTile({ item, onRetry }) {
             href={link}
             target="_blank"
             rel="noreferrer"
-            className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-white"
+            className="rounded-lg border border-white/20 px-3.5 py-2 text-xs font-semibold text-white/80 transition hover:bg-white/10"
           >
             Open original
           </a>
@@ -728,7 +1011,7 @@ function MediaImage({ item, onOpen }) {
       type="button"
       onClick={() => loaded && onOpen(src)}
       aria-label="View photo larger"
-      className="group relative block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-black/30"
+      className="group relative block aspect-[4/3] w-full overflow-hidden rounded-sm bg-slate-900"
     >
       {!loaded && <span className="wx-skel absolute inset-0" />}
 
@@ -744,12 +1027,12 @@ function MediaImage({ item, onOpen }) {
           setIndex((i) => i + 1);
         }}
         className={`h-full w-full object-cover transition duration-700 group-hover:scale-105 ${
-          loaded ? "opacity-100" : "opacity-0"
+          loaded ? "wx-develop" : "opacity-0"
         }`}
       />
 
       {loaded && (
-        <span className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white opacity-0  transition group-hover:opacity-100">
+        <span className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition group-hover:opacity-100">
           <Maximize2 size={16} />
         </span>
       )}
@@ -757,7 +1040,7 @@ function MediaImage({ item, onOpen }) {
   );
 }
 
-function MediaVideo({ item }) {
+function MediaVideo({ item, onPlay }) {
   const driveId = getDriveId(item);
   const isDriveUrl = /drive\.google\.com|googleusercontent\.com/.test(
     item.url || ""
@@ -773,7 +1056,7 @@ function MediaVideo({ item }) {
         src={`https://drive.google.com/file/d/${driveId}/preview`}
         allow="autoplay; fullscreen"
         allowFullScreen
-        className="aspect-video w-full rounded-2xl bg-black"
+        className="aspect-video w-full rounded-sm bg-black"
       />
     );
   }
@@ -788,28 +1071,37 @@ function MediaVideo({ item }) {
       controls
       playsInline
       preload="metadata"
+      onPlay={onPlay}
       onError={() => setBroken(true)}
-      className="aspect-video w-full rounded-2xl bg-black object-contain"
+      className="aspect-video w-full rounded-sm bg-black object-contain"
     >
       Your browser does not support video playback.
     </video>
   );
 }
 
-function MediaCard({ item, index, onOpen }) {
+const ROTATIONS = [-3, 2.2, -1.6, 3, -2.4, 1.4];
+
+function MediaCard({ item, index, onOpen, onPlayVideo }) {
   const isVideo =
     item.resourceType === "video" || item.mimeType?.startsWith("video/");
 
   return (
-    <div
-      className="wx-glass wx-in overflow-hidden rounded-3xl p-2 shadow-xl transition duration-300 hover:-translate-y-1"
-      style={{ animationDelay: `${0.15 + index * 0.12}s` }}
-    >
-      {isVideo ? (
-        <MediaVideo item={item} />
-      ) : (
-        <MediaImage item={item} onOpen={onOpen} />
-      )}
+    <div className="wx-in" style={{ animationDelay: `${0.15 + index * 0.12}s` }}>
+      <figure
+        className="wx-polaroid"
+        style={{ "--rot": `${ROTATIONS[index % ROTATIONS.length]}deg` }}
+        data-nospark
+      >
+        {isVideo ? (
+          <MediaVideo item={item} onPlay={onPlayVideo} />
+        ) : (
+          <MediaImage item={item} onOpen={onOpen} />
+        )}
+        <figcaption className="wx-hand py-2.5 text-center text-xl text-stone-700">
+          {isVideo ? "A little video" : "Memory"} #{index + 1}
+        </figcaption>
+      </figure>
     </div>
   );
 }
@@ -836,13 +1128,14 @@ function Lightbox({ src, onClose }) {
       aria-modal="true"
       aria-label="Photo viewer"
       onClick={onClose}
-      className="wx-fade fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4 "
+      data-nospark
+      className="wx-fade fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4"
     >
       <button
         type="button"
         onClick={onClose}
         aria-label="Close"
-        className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white text-white transition hover:bg-white"
+        className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
       >
         <X size={22} />
       </button>
@@ -858,24 +1151,452 @@ function Lightbox({ src, onClose }) {
   );
 }
 
+// ---------- message, typed out like a letter ----------
+
+function Typewriter({ text, startDelay = 0, reduced }) {
+  const chars = useMemo(() => toGraphemes(text), [text]);
+  const [count, setCount] = useState(reduced ? chars.length : 0);
+  const done = count >= chars.length;
+
+  useEffect(() => {
+    if (reduced) return undefined;
+
+    // Long messages type faster: never more than ~7 seconds.
+    const step = Math.max(12, Math.min(38, 7000 / Math.max(chars.length, 1)));
+    let interval;
+
+    const timeout = setTimeout(() => {
+      interval = setInterval(() => {
+        setCount((c) => {
+          if (c >= chars.length) {
+            clearInterval(interval);
+            return c;
+          }
+          return c + 1;
+        });
+      }, step);
+    }, startDelay * 1000);
+
+    return () => {
+      clearTimeout(timeout);
+      clearInterval(interval);
+    };
+  }, [chars, startDelay, reduced]);
+
+  const shown = reduced ? chars.length : count;
+
+  return (
+    <>
+      <p className="sr-only">{text}</p>
+      <p
+        aria-hidden="true"
+        className="wx-display relative mx-auto mt-6 max-w-prose whitespace-pre-wrap text-center text-lg leading-9 text-white/90 sm:text-xl sm:leading-10"
+      >
+        <span>{chars.slice(0, shown).join("")}</span>
+        {!done && !reduced && <span className="wx-caret" />}
+        <span className="invisible">{chars.slice(shown).join("")}</span>
+      </p>
+      {!done && !reduced && (
+        <div className="mt-5 text-center">
+          <button
+            type="button"
+            onClick={() => setCount(chars.length)}
+            className="text-xs font-semibold text-white/50 underline-offset-4 transition hover:text-white hover:underline"
+          >
+            Show the full message
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ---------- interactive keepsakes ----------
+
+const CANDLES = 5;
+
+function BirthdayCake({ onCelebrate }) {
+  const [lit, setLit] = useState(() => Array(CANDLES).fill(true));
+  const [round, setRound] = useState(0);
+  const cakeRef = useRef(null);
+  const celebrateRef = useRef(onCelebrate);
+  const allOut = lit.every((l) => !l);
+
+  useEffect(() => {
+    celebrateRef.current = onCelebrate;
+  }, [onCelebrate]);
+
+  // Celebrate once, the moment the last candle goes out.
+  useEffect(() => {
+    if (!allOut) return;
+    const r = cakeRef.current?.getBoundingClientRect();
+    if (r) celebrateRef.current(r.left + r.width / 2, r.top + 30, ["🎉", "✨", "🎊", "🎈", "⭐"]);
+  }, [allOut]);
+
+  const blow = (i) => setLit((prev) => prev.map((l, k) => (k === i ? false : l)));
+
+  const relight = () => {
+    setLit(Array(CANDLES).fill(true));
+    setRound((n) => n + 1);
+  };
+
+  return (
+    <>
+      <p className="text-sm font-semibold uppercase tracking-[.2em] text-white/50">
+        Make a wish
+      </p>
+      <h2 className="wx-display mt-2 text-2xl font-extrabold text-white sm:text-3xl">
+        {allOut ? "Wish made! 🎉" : "Close your eyes, make a wish…"}
+      </h2>
+
+      <div ref={cakeRef} className="wx-cake mt-10">
+        <div className="wx-candles">
+          {lit.map((on, i) => (
+            <button
+              key={`${round}-${i}`}
+              type="button"
+              className="wx-candle"
+              onClick={() => blow(i)}
+              aria-label={on ? `Blow out candle ${i + 1}` : `Candle ${i + 1} is out`}
+              aria-pressed={!on}
+            >
+              <span className={`wx-flame ${on ? "" : "is-out"}`} />
+              {!on && <span className="wx-smoke" />}
+            </button>
+          ))}
+        </div>
+        <div className="wx-icing" />
+        <div className="wx-sponge" />
+        <div className="wx-plate" />
+      </div>
+
+      <p className="mt-8 text-sm text-white/65" aria-live="polite">
+        {allOut
+          ? "May every bit of it come true. ✨"
+          : `Tap each candle to blow it out (${lit.filter(Boolean).length} left)`}
+      </p>
+
+      {allOut && (
+        <button
+          type="button"
+          onClick={relight}
+          className="wx-glass wx-fade mt-5 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/15"
+        >
+          <RotateCcw size={15} /> Light them again
+        </button>
+      )}
+    </>
+  );
+}
+
+function MemorialCandle({ onCelebrate }) {
+  const [lit, setLit] = useState(false);
+  const ref = useRef(null);
+
+  const light = () => {
+    if (lit) return;
+    setLit(true);
+    const r = ref.current?.getBoundingClientRect();
+    if (r) onCelebrate(r.left + r.width / 2, r.top, ["✦", "✧", "·"], { count: 10, spread: 70 });
+  };
+
+  return (
+    <>
+      <p className="text-sm font-semibold uppercase tracking-[.2em] text-white/50">
+        A quiet moment
+      </p>
+      <h2 className="wx-display mt-2 text-2xl font-extrabold text-white sm:text-3xl">
+        {lit ? "A light, kept in memory" : "Light a candle"}
+      </h2>
+
+      <div ref={ref} className="relative mx-auto mt-14 flex h-28 w-24 items-end justify-center">
+        <span className="wx-candle-glow" style={{ opacity: lit ? 1 : 0 }} />
+        <span className="wx-candle tall" style={{ cursor: "default" }}>
+          {lit && <span className="wx-flame is-new" />}
+        </span>
+      </div>
+      <div className="mx-auto h-3 w-24 rounded-full bg-white/20" />
+
+      {!lit ? (
+        <button
+          type="button"
+          onClick={light}
+          className="wx-btn mt-8 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-bold transition hover:-translate-y-0.5"
+        >
+          <Sparkles size={16} /> Light a candle
+        </button>
+      ) : (
+        <p className="wx-fade mt-8 text-sm text-white/65">
+          Some lights never go out.
+        </p>
+      )}
+    </>
+  );
+}
+
+function HoldHeart({ onCelebrate }) {
+  const [progress, setProgress] = useState(0);
+  const [fills, setFills] = useState(0);
+  const btnRef = useRef(null);
+  const holding = useRef(false);
+  const running = useRef(false);
+  const value = useRef(0);
+  const last = useRef(0);
+  const raf = useRef(0);
+
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+
+  const complete = () => {
+    holding.current = false;
+    value.current = 0;
+    setProgress(0);
+    setFills((n) => n + 1);
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) {
+      onCelebrate(r.left + r.width / 2, r.top + r.height / 2, ["💗", "💖", "✨", "💕"], {
+        count: 22,
+        spread: 170,
+      });
+    }
+  };
+
+  function step(t) {
+    const dt = last.current ? (t - last.current) / 1000 : 0;
+    last.current = t;
+    value.current = holding.current
+      ? Math.min(1, value.current + dt / 1.1)
+      : Math.max(0, value.current - dt / 0.5);
+
+    if (value.current >= 1) {
+      running.current = false;
+      complete();
+      return;
+    }
+
+    setProgress(value.current);
+
+    if (holding.current || value.current > 0) {
+      raf.current = requestAnimationFrame(step);
+    } else {
+      running.current = false;
+    }
+  }
+
+  const run = () => {
+    if (running.current) return;
+    running.current = true;
+    last.current = 0;
+    raf.current = requestAnimationFrame(step);
+  };
+
+  const press = (event) => {
+    event.preventDefault();
+    holding.current = true;
+    run();
+  };
+
+  const release = () => {
+    holding.current = false;
+  };
+
+  return (
+    <>
+      <p className="text-sm font-semibold uppercase tracking-[.2em] text-white/50">
+        Feel the love
+      </p>
+      <h2 className="wx-display mt-2 text-2xl font-extrabold text-white sm:text-3xl">
+        {fills > 0 ? "Your heart is full 💗" : "Press & hold the heart"}
+      </h2>
+
+      <button
+        ref={btnRef}
+        type="button"
+        onPointerDown={press}
+        onPointerUp={release}
+        onPointerLeave={release}
+        onPointerCancel={release}
+        onContextMenu={(event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+            event.preventDefault();
+            complete();
+          }
+        }}
+        aria-label="Press and hold to fill the heart"
+        className="relative mx-auto mt-8 block h-32 w-32 touch-none select-none [-webkit-touch-callout:none]"
+        style={{ transform: `scale(${1 + progress * 0.2})` }}
+      >
+        <span className={`absolute inset-0 flex items-center justify-center ${progress === 0 ? "wx-beat" : ""}`}>
+          <Heart size={104} strokeWidth={1.5} className="text-white/30" />
+          <span
+            className="absolute inset-0 flex items-center justify-center"
+            style={{ clipPath: `inset(${(1 - progress) * 100}% 0 0 0)`, color: "var(--c1)" }}
+          >
+            <Heart size={104} strokeWidth={1.5} fill="currentColor" />
+          </span>
+        </span>
+      </button>
+
+      <p className="mt-6 text-sm text-white/65" aria-live="polite">
+        {fills > 0
+          ? `Filled ${fills} ${fills === 1 ? "time" : "times"}. Hold again anytime.`
+          : "Keep holding until it fills up."}
+      </p>
+    </>
+  );
+}
+
+function Keepsake({ theme, onCelebrate, style }) {
+  let content;
+  if (theme.keepsake === "cake") content = <BirthdayCake onCelebrate={onCelebrate} />;
+  else if (theme.keepsake === "candle") content = <MemorialCandle onCelebrate={onCelebrate} />;
+  else content = <HoldHeart onCelebrate={onCelebrate} />;
+
+  return (
+    <section className="wx-in mx-auto mt-10 max-w-2xl" style={style} data-nospark>
+      <div className="wx-glass rounded-3xl px-6 py-10 text-center shadow-xl sm:px-10">
+        {content}
+      </div>
+    </section>
+  );
+}
+
+function MusicToggle({ on, onToggle }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={on}
+      aria-label={on ? "Mute music" : "Play music"}
+      className="wx-glass wx-fade fixed bottom-5 right-5 z-[45] inline-flex items-center gap-2.5 rounded-full px-4 py-3 text-xs font-semibold text-white shadow-2xl transition hover:bg-white/15 active:scale-95"
+    >
+      <span style={{ color: "var(--c1)" }} className="flex h-4 w-4 items-center justify-center">
+        {on ? (
+          <span className="wx-eq">
+            <i /><i /><i /><i />
+          </span>
+        ) : (
+          <VolumeX size={16} />
+        )}
+      </span>
+      {on ? "Music on" : "Music off"}
+    </button>
+  );
+}
+
+function SectionTitle({ children }) {
+  return (
+    <h2 className="relative flex items-center justify-center gap-3 text-center text-xs font-semibold uppercase tracking-[.25em] text-white/50">
+      <span className="h-px w-10 bg-gradient-to-r from-transparent to-white/30" />
+      {children}
+      <span className="h-px w-10 bg-gradient-to-l from-transparent to-white/30" />
+    </h2>
+  );
+}
+
 function PublishedWish({ wish, theme }) {
+  const reduced = useReducedMotion();
   const [stage, setStage] = useState("closed"); // closed | opening | open
   const [lightboxSrc, setLightboxSrc] = useState(null);
+  const [musicOn, setMusicOn] = useState(readMusicPref);
+  const [musicReady, setMusicReady] = useState(false);
   const timerRef = useRef(null);
+  const musicRef = useRef(null);
+  const [spawn, sparkLayer] = useSparks(theme, reduced);
 
   const media = Array.isArray(wish.media) ? wish.media : [];
+  // The donor's chosen tune, or the occasion's default; null = no music.
+  const mood = resolveWishMood(wish.wishMusic, wish.occasionType);
   const closeLightbox = useCallback(() => setLightboxSrc(null), []);
 
-  useEffect(() => () => clearTimeout(timerRef.current), []);
+  const getMusic = () => {
+    if (!mood) return null;
+    if (!musicRef.current) musicRef.current = createWishMusic(mood);
+    return musicRef.current;
+  };
+
+  useEffect(
+    () => () => {
+      clearTimeout(timerRef.current);
+      musicRef.current?.destroy();
+      musicRef.current = null;
+    },
+    []
+  );
+
+  // Pause the music while the tab/app is in the background.
+  useEffect(() => {
+    if (!musicReady) return undefined;
+    const onVisibility = () => {
+      const music = musicRef.current;
+      if (!music) return;
+      if (document.hidden) music.pause();
+      else if (musicOn) music.start();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [musicReady, musicOn]);
+
+  // Drive videos play inside an iframe, which swallows clicks. When
+  // focus moves into one, the viewer is likely starting the video.
+  useEffect(() => {
+    if (!musicReady || !musicOn) return undefined;
+    const onBlur = () =>
+      setTimeout(() => {
+        if (document.activeElement?.tagName === "IFRAME") {
+          setMusicOn(false);
+          musicRef.current?.pause();
+        }
+      }, 0);
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [musicReady, musicOn]);
 
   const openGift = () => {
     if (stage !== "closed") return;
+
+    // Must run inside the tap so the browser allows sound.
+    const music = getMusic();
+    if (music) {
+      setMusicReady(true);
+      if (musicOn) music.start();
+    }
+
     setStage("opening");
-    timerRef.current = setTimeout(() => {
-      setStage("open");
-      window.scrollTo({ top: 0 });
-    }, 1000);
+    timerRef.current = setTimeout(
+      () => {
+        setStage("open");
+        window.scrollTo({ top: 0 });
+      },
+      reduced ? 50 : 1900
+    );
   };
+
+  const toggleMusic = () => {
+    const music = getMusic();
+    const next = !musicOn;
+    setMusicOn(next);
+    saveMusicPref(next);
+    if (!music) return;
+    if (next) music.start();
+    else music.pause();
+  };
+
+  // Videos have their own sound: step the music aside.
+  const pauseForVideo = () => {
+    if (musicOn) {
+      setMusicOn(false);
+      musicRef.current?.pause();
+    }
+  };
+
+  const celebrate = useCallback(
+    (x, y, glyphs, options = {}) => {
+      spawn(x, y, { count: 18, spread: 150, size: [16, 30], glyphs, ...options });
+      if (musicOn) musicRef.current?.chime();
+    },
+    [spawn, musicOn]
+  );
 
   const replay = () => {
     clearTimeout(timerRef.current);
@@ -883,12 +1604,27 @@ function PublishedWish({ wish, theme }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const onTap = (event) => {
+    if (stage !== "open") return;
+    if (event.target.closest("button, a, video, iframe, [data-nospark]")) return;
+    spawn(event.clientX, event.clientY);
+  };
+
+  // Choreography for the reveal.
+  const greeting = `${theme.greeting},`;
+  const step = 0.035;
+  const greetStart = 0.35;
+  const nameAt = Math.min(greetStart + toGraphemes(greeting).length * step + 0.1, 1.6);
+  const subAt = nameAt + 0.45;
+  const infoAt = subAt + 0.15;
+  const bodyAt = infoAt + 0.2;
   const delay = (n) => ({ animationDelay: `${n}s` });
   const nameEnd = theme.calm ? "." : "!";
 
   return (
     <ThemeShell theme={theme}>
-      {stage !== "closed" && <Burst theme={theme} />}
+      {stage !== "closed" && <Burst theme={theme} delay={0.8} />}
+      {sparkLayer}
 
       {stage !== "open" ? (
         <GiftCover
@@ -896,98 +1632,112 @@ function PublishedWish({ wish, theme }) {
           theme={theme}
           opening={stage === "opening"}
           onOpen={openGift}
+          hasMusic={!!mood}
         />
       ) : (
-        <main className="mx-auto max-w-4xl px-4 py-14 sm:py-20">
+        <main className="mx-auto max-w-4xl px-4 py-14 sm:py-20" onPointerDown={onTap}>
           {/* Hero */}
           <header className="text-center">
-            <div className="wx-in wx-bob text-7xl" style={delay(0)}>
-              {theme.emoji}
+            <div className="wx-in" style={delay(0)}>
+              <div className="wx-halo">
+                <span className="wx-bob relative z-10 text-6xl sm:text-7xl">{theme.emoji}</span>
+              </div>
             </div>
 
-            <h1
-              className="wx-in wx-display mt-6 text-4xl font-extrabold leading-tight sm:text-6xl"
-              style={delay(0.15)}
-            >
-              {theme.greeting},
-              <span className="wx-grad mt-2 block">
+            <h1 className="wx-display mt-8 text-4xl font-extrabold leading-tight sm:text-6xl">
+              <SplitText text={greeting} start={greetStart} step={step} />
+              <span
+                className="wx-grad wx-shimmer wx-name mt-2"
+                style={{ animationDelay: `${nameAt}s, ${nameAt + 0.9}s` }}
+              >
                 {wish.recipientName}
                 {nameEnd}
               </span>
             </h1>
 
             <p
-              className="wx-in mx-auto mt-5 max-w-md text-lg text-slate-700"
-              style={delay(0.3)}
+              className="wx-in mx-auto mt-6 max-w-md text-lg text-white/75"
+              style={delay(subAt)}
             >
               {theme.sub}
             </p>
 
             {wish.occasionTitle && (
               <p
-                className="wx-in mt-3 text-base font-semibold text-slate-900"
-                style={delay(0.4)}
+                className="wx-in mt-3 text-base font-semibold text-white"
+                style={delay(subAt + 0.08)}
               >
                 {wish.occasionTitle}
               </p>
             )}
 
             <div
-              className="wx-in wx-glass mx-auto mt-6 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm text-slate-700"
-              style={delay(0.5)}
+              className="wx-in wx-glass mx-auto mt-6 inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm text-white/75"
+              style={delay(infoAt)}
             >
               <CalendarDays size={16} style={{ color: "var(--c1)" }} />
               {formatDate(wish.scheduledAt)}
             </div>
+
+            {!reduced && (
+              <p className="wx-in mt-5 text-xs text-white/40" style={delay(infoAt + 0.6)}>
+                Psst… tap anywhere ✨
+              </p>
+            )}
           </header>
 
           {/* Dedication */}
           {wish.dedicationName && (
-            <div
-              className="wx-in wx-glass mx-auto mt-14 max-w-2xl rounded-3xl p-8 text-center shadow-xl sm:p-10"
-              style={delay(0.65)}
-            >
-              <Heart
-                size={28}
-                className="mx-auto"
-                style={{ color: "var(--c1)" }}
-                fill="currentColor"
-              />
-              <p className="mt-4 text-sm text-slate-500">A dedication for you</p>
-              <p className="wx-display mt-3 text-2xl font-bold text-white sm:text-3xl">
-                {wish.dedicationName}
-              </p>
+            <div className="wx-in mx-auto mt-14 max-w-2xl" style={delay(bodyAt)}>
+              <Tilt>
+                <div className="wx-glass rounded-3xl p-8 text-center shadow-xl sm:p-10">
+                  <Heart
+                    size={28}
+                    className="wx-beat mx-auto"
+                    style={{ color: "var(--c1)" }}
+                    fill="currentColor"
+                  />
+                  <p className="mt-4 text-sm text-white/55">A dedication for you</p>
+                  <p className="wx-display mt-3 text-2xl font-bold text-white sm:text-3xl">
+                    {wish.dedicationName}
+                  </p>
+                </div>
+              </Tilt>
             </div>
           )}
 
           {/* Message */}
           {wish.donorMessage && (
-            <section
-              className="wx-in wx-glass relative mx-auto mt-8 max-w-2xl rounded-3xl p-8 shadow-xl sm:p-12"
-              style={delay(0.8)}
-            >
-              <span
-                aria-hidden="true"
-                className="wx-display absolute left-6 top-2 select-none text-8xl leading-none opacity-30"
-                style={{ color: "var(--c1)" }}
-              >
-                “
-              </span>
+            <div className="wx-in mx-auto mt-8 max-w-2xl" style={delay(bodyAt + 0.15)}>
+              <Tilt max={3}>
+                <section className="wx-glass relative rounded-3xl p-8 shadow-xl sm:p-12">
+                  <span
+                    aria-hidden="true"
+                    className="wx-display absolute left-6 top-2 select-none text-8xl leading-none opacity-30"
+                    style={{ color: "var(--c1)" }}
+                  >
+                    “
+                  </span>
 
-              <h2 className="relative text-center text-sm font-semibold text-slate-500">
-                A message for you
-              </h2>
+                  <SectionTitle>A message for you</SectionTitle>
 
-              <p className="wx-display relative mx-auto mt-6 max-w-prose whitespace-pre-wrap text-center text-lg leading-9 text-slate-900 sm:text-xl sm:leading-10">
-                {wish.donorMessage}
-              </p>
-            </section>
+                  <Typewriter
+                    text={wish.donorMessage}
+                    startDelay={bodyAt + 0.7}
+                    reduced={reduced}
+                  />
+                </section>
+              </Tilt>
+            </div>
           )}
+
+          {/* Interactive keepsake */}
+          <Keepsake theme={theme} onCelebrate={celebrate} style={delay(bodyAt + 0.3)} />
 
           {/* Memories */}
           {media.length > 0 && (
-            <section className="mt-16">
-              <div className="wx-in mb-8 text-center" style={delay(0.95)}>
+            <section className="mt-20">
+              <div className="wx-in mb-10 text-center" style={delay(bodyAt + 0.45)}>
                 <div
                   className="wx-glass mx-auto flex h-14 w-14 items-center justify-center rounded-2xl"
                   style={{ color: "var(--c1)" }}
@@ -997,17 +1747,15 @@ function PublishedWish({ wish, theme }) {
                 <h2 className="wx-display mt-4 text-2xl font-extrabold text-white sm:text-3xl">
                   Special memories
                 </h2>
-                <p className="mt-2 text-sm text-slate-500">
+                <p className="mt-2 text-sm text-white/55">
                   {media.length} {media.length === 1 ? "moment" : "moments"}{" "}
                   captured just for you.
                 </p>
               </div>
 
               <div
-                className={`grid gap-5 ${
-                  media.length === 1
-                    ? "mx-auto max-w-2xl"
-                    : "sm:grid-cols-2"
+                className={`grid gap-8 sm:gap-10 ${
+                  media.length === 1 ? "mx-auto max-w-2xl" : "sm:grid-cols-2"
                 }`}
               >
                 {media.map((item, index) => (
@@ -1016,6 +1764,7 @@ function PublishedWish({ wish, theme }) {
                     item={item}
                     index={index}
                     onOpen={setLightboxSrc}
+                    onPlayVideo={pauseForVideo}
                   />
                 ))}
               </div>
@@ -1023,36 +1772,37 @@ function PublishedWish({ wish, theme }) {
           )}
 
           {/* Footer */}
-          <footer className="mt-20 text-center">
+          <footer className="mt-24 text-center">
             <div
               className="wx-glass mx-auto flex h-14 w-14 items-center justify-center rounded-2xl"
               style={{ color: "var(--c1)" }}
             >
-              <Heart size={26} fill="currentColor" />
+              <Heart size={26} fill="currentColor" className="wx-beat" />
             </div>
 
             <h2 className="wx-display mt-5 text-2xl font-extrabold text-white">
-              Keep smiling
+              {theme.footer}
             </h2>
 
-            <p className="mt-3 text-sm text-slate-500">
+            <p className="mt-3 text-sm text-white/55">
               This moment was made possible through DWJD.
             </p>
 
             <button
               type="button"
               onClick={replay}
-              className="wx-glass mt-8 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-white active:scale-[.98]"
+              className="wx-glass mt-8 inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-white/15 active:scale-[.98]"
             >
               <RotateCcw size={16} />
               Replay the surprise
             </button>
 
-            <p className="mt-8 text-xs text-slate-400">With love · DWJD</p>
+            <p className="mt-8 pb-16 text-xs text-white/40">With love · DWJD</p>
           </footer>
         </main>
       )}
 
+      {musicReady && <MusicToggle on={musicOn} onToggle={toggleMusic} />}
       {lightboxSrc && <Lightbox src={lightboxSrc} onClose={closeLightbox} />}
     </ThemeShell>
   );
