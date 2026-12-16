@@ -319,3 +319,143 @@ export function createWishMusic(mood = "warm") {
     },
   };
 }
+
+// --------------------------------------------------
+// The donor's own song (uploaded from their device)
+//
+// Same interface as createWishMusic(), so the wishes page treats
+// both alike. If the song can't be loaded or played, it switches
+// to the occasion's tune (fallbackMood) by itself.
+// --------------------------------------------------
+
+export const SONG_FILE_TYPES = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  mp4: "audio/mp4",
+  aac: "audio/aac",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  wav: "audio/wav",
+  weba: "audio/webm",
+  webm: "audio/webm",
+};
+export const MAX_SONG_SIZE = 15 * 1024 * 1024;
+
+const SONG_TYPE_ALIASES = {
+  "audio/mp3": "audio/mpeg",
+  "audio/x-mp3": "audio/mpeg",
+  "audio/x-m4a": "audio/mp4",
+  "audio/m4a": "audio/mp4",
+  "audio/x-aac": "audio/aac",
+  "audio/aacp": "audio/aac",
+  "audio/x-wav": "audio/wav",
+  "audio/wave": "audio/wav",
+  "audio/vnd.wave": "audio/wav",
+  "audio/opus": "audio/ogg",
+};
+
+// Phones often report "" or odd types for audio: go by the extension
+// and return a File with the type the server expects, or null.
+export function normalizeSongFile(file) {
+  if (!file) return null;
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  const declared = SONG_TYPE_ALIASES[file.type] || file.type;
+  const type = Object.values(SONG_FILE_TYPES).includes(declared) ? declared : SONG_FILE_TYPES[ext] || "";
+  if (!type) return null;
+  return type === file.type ? file : new File([file], file.name, { type, lastModified: file.lastModified });
+}
+
+export function createSongPlayer(sources, fallbackMood) {
+  if (typeof window === "undefined") return null;
+  const list = (Array.isArray(sources) ? sources : [sources]).filter(Boolean);
+  if (!list.length) return createWishMusic(fallbackMood);
+
+  const VOLUME = 0.6;
+  const audio = new Audio();
+  audio.loop = true;
+  audio.preload = "auto";
+  audio.volume = 0;
+
+  let sourceIndex = 0;
+  let playing = false;
+  let destroyed = false;
+  let fader = null;
+  let fallback = null;
+
+  const fade = (to, ms, done) => {
+    clearInterval(fader);
+    const from = audio.volume;
+    const steps = Math.max(1, Math.round(ms / 40));
+    let i = 0;
+    fader = setInterval(() => {
+      i += 1;
+      audio.volume = Math.min(1, Math.max(0, from + ((to - from) * i) / steps));
+      if (i >= steps) {
+        clearInterval(fader);
+        fader = null;
+        done?.();
+      }
+    }, 40);
+  };
+
+  const useFallback = () => {
+    if (destroyed || fallback) return;
+    audio.removeAttribute("src");
+    fallback = createWishMusic(fallbackMood) || { start() {}, pause() {}, chime() {}, destroy() {} };
+    if (playing) fallback.start();
+  };
+
+  const play = () => {
+    audio.play().then(
+      () => fade(VOLUME, 1200),
+      (err) => {
+        // NotAllowedError = no user gesture yet; anything else = bad file.
+        if (err?.name !== "NotAllowedError" && err?.name !== "AbortError") useFallback();
+      }
+    );
+  };
+
+  audio.addEventListener("error", () => {
+    if (destroyed || fallback) return;
+    sourceIndex += 1;
+    if (sourceIndex < list.length) {
+      audio.src = list[sourceIndex];
+      if (playing) play();
+    } else {
+      useFallback();
+    }
+  });
+
+  audio.src = list[0];
+
+  return {
+    isSong: true,
+    start() {
+      if (destroyed) return;
+      playing = true;
+      if (fallback) return fallback.start();
+      play();
+    },
+    pause() {
+      if (destroyed) return;
+      playing = false;
+      if (fallback) return fallback.pause();
+      fade(0, 350, () => {
+        if (!playing) audio.pause();
+      });
+    },
+    // Sparkles over someone's song would clash; only the tune chimes.
+    chime() {
+      fallback?.chime();
+    },
+    destroy() {
+      destroyed = true;
+      clearInterval(fader);
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      fallback?.destroy();
+    },
+  };
+}

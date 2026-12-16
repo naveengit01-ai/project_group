@@ -1,5 +1,5 @@
 import { BASE_URL } from "../api";
-import { createWishMusic, resolveWishMood } from "../lib/wishMusic";
+import { createSongPlayer, createWishMusic, defaultMoodFor, resolveWishMood } from "../lib/wishMusic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
@@ -12,7 +12,10 @@ import {
   ImageOff,
   LockKeyhole,
   Maximize2,
+  Minimize2,
   Music,
+  Pause,
+  Play,
   RefreshCw,
   RotateCcw,
   Sparkles,
@@ -463,6 +466,69 @@ const STYLES = `
 .wx-eq i:nth-child(2) { animation-delay: -.3s; } .wx-eq i:nth-child(3) { animation-delay: -.6s; } .wx-eq i:nth-child(4) { animation-delay: -.15s; }
 
 .wx-root :focus-visible { outline: 2px solid var(--c1); outline-offset: 3px; }
+
+/* ---------- memory reel (slideshow) ---------- */
+.wx-reel { position: relative; overflow: hidden; aspect-ratio: 4 / 5; max-height: 78vh; width: 100%; margin: 0 auto; border-radius: 28px; background: #05050a; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 40px 90px -30px rgba(0,0,0,.9), 0 0 80px -30px var(--c1); user-select: none; -webkit-user-select: none; touch-action: manipulation; cursor: pointer; isolation: isolate; }
+@media (min-width: 640px) { .wx-reel { aspect-ratio: 16 / 10; } }
+.wx-reel-cinema { position: fixed; inset: 0; z-index: 70; max-height: none; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+.wx-reel-slide { position: absolute; inset: 0; margin: 0; overflow: hidden; visibility: hidden; opacity: 0; z-index: 0; }
+.wx-reel-slide.prev { visibility: visible; opacity: 1; z-index: 1; }
+.wx-reel-slide.on { visibility: visible; opacity: 1; z-index: 2; animation: var(--fx-name, wx-fx-fade) 1.15s cubic-bezier(.22,.8,.2,1) both; }
+.wx-reel-bg { position: absolute; inset: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(28px) saturate(1.3) brightness(.55); transform: scale(1.1); }
+.wx-reel-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transform: translate(var(--kx0), var(--ky0)) scale(var(--ks0)); transition: opacity .5s; filter: drop-shadow(0 20px 40px rgba(0,0,0,.55)); }
+.wx-reel-slide.on .wx-reel-photo, .wx-reel-slide.prev .wx-reel-photo { animation: wx-kb var(--dur) linear both; }
+.wx-reel-still .wx-reel-photo { animation: none !important; transform: none; }
+.wx-reel-in { opacity: 0; animation: wx-fx-fade .9s ease forwards; }
+.wx-reel-in:has(.wx-reel-cinema) { position: relative; z-index: 80; }
+@keyframes wx-kb { from { transform: translate(var(--kx0), var(--ky0)) scale(var(--ks0)); } to { transform: translate(var(--kx1), var(--ky1)) scale(var(--ks1)); } }
+
+.fx-fade { --fx-name: wx-fx-fade; } .fx-iris { --fx-name: wx-fx-iris; } .fx-slide { --fx-name: wx-fx-slide; }
+.fx-flip { --fx-name: wx-fx-flip; } .fx-drop { --fx-name: wx-fx-drop; } .fx-zoom { --fx-name: wx-fx-zoom; }
+.fx-wipe { --fx-name: wx-fx-wipe; } .fx-shutter { --fx-name: wx-fx-shutter; }
+@keyframes wx-fx-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wx-fx-iris { from { clip-path: circle(0% at 50% 55%); } to { clip-path: circle(75% at 50% 55%); } }
+@keyframes wx-fx-slide { from { transform: translateX(105%) skewX(-8deg); } to { transform: none; } }
+@keyframes wx-fx-flip { from { transform: perspective(1200px) rotateY(-80deg); opacity: 0; transform-origin: 0 50%; } to { transform: none; opacity: 1; transform-origin: 0 50%; } }
+@keyframes wx-fx-drop { 0% { transform: translateY(-110%) rotate(var(--tilt)) scale(.85); } 70% { transform: translateY(2%) rotate(calc(var(--tilt) * -.3)) scale(1); } 100% { transform: none; } }
+@keyframes wx-fx-zoom { from { transform: scale(1.45); opacity: 0; filter: blur(10px); } to { transform: none; opacity: 1; filter: none; } }
+@keyframes wx-fx-wipe { from { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); } to { clip-path: polygon(0 0, 130% 0, 100% 100%, 0 100%); } }
+@keyframes wx-fx-shutter { from { clip-path: inset(50% 0 50% 0); } to { clip-path: inset(0 0 0 0); } }
+
+.wx-reel-caption { position: absolute; inset: auto 0 0 0; padding: 70px 22px 46px; text-align: center; background: linear-gradient(transparent, rgba(0,0,0,.72)); pointer-events: none; }
+.wx-reel-caption-text { display: inline-block; font-size: clamp(26px, 5vw, 38px); line-height: 1.1; color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.6); }
+.wx-reel-slide.on .wx-reel-caption-text { animation: wx-caption 1s .6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes wx-caption { from { opacity: 0; transform: translateY(14px) rotate(-3deg); letter-spacing: .12em; } to { opacity: 1; transform: rotate(-2deg); } }
+.wx-reel-floater { position: absolute; bottom: 18%; z-index: 3; opacity: 0; pointer-events: none; animation: wx-floater 3.6s ease-out both; filter: drop-shadow(0 4px 10px rgba(0,0,0,.4)); }
+@keyframes wx-floater { 0% { opacity: 0; transform: translateY(0) scale(.6); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-220px) rotate(25deg) scale(1.1); } }
+
+.wx-reel-end { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--c1) 35%, transparent), transparent 60%), radial-gradient(circle at 50% 110%, color-mix(in srgb, var(--c2) 40%, transparent), transparent 55%), #07070d; }
+.wx-reel-fan { position: relative; width: min(70%, 380px); height: 38%; margin-bottom: 18px; }
+.wx-reel-fan img { position: absolute; left: 50%; top: 50%; width: 38%; aspect-ratio: 4 / 5; object-fit: cover; border: 5px solid #fffdf8; border-bottom-width: 16px; border-radius: 4px; box-shadow: 0 18px 36px -12px rgba(0,0,0,.8); transform: translate(calc(-50% + var(--x)), -50%) rotate(var(--r)); }
+.wx-reel-end.on .wx-reel-fan img { animation: wx-fan .8s cubic-bezier(.2,.9,.25,1.2) both; }
+@keyframes wx-fan { from { opacity: 0; transform: translate(-50%, 10%) rotate(0) scale(.6); } to { opacity: 1; transform: translate(calc(-50% + var(--x)), -50%) rotate(var(--r)); } }
+.wx-reel-end-emoji { font-size: 42px; }
+.wx-reel-end-title { margin-top: 6px; font-size: clamp(22px, 4.2vw, 34px); font-weight: 800; color: #fff; }
+.wx-reel-end-name { margin-top: 6px; font-size: clamp(20px, 3.6vw, 28px); font-weight: 800; }
+
+.wx-reel-bars { position: absolute; top: 12px; left: 14px; right: 14px; z-index: 5; display: flex; gap: 5px; }
+.wx-reel-bar { position: relative; flex: 1; height: 3px; overflow: hidden; border-radius: 3px; background: rgba(255,255,255,.28); }
+.wx-reel-bar i { position: absolute; inset: 0; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
+.wx-reel-fill { animation: wx-fill linear forwards; }
+@keyframes wx-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.wx-reel-top { position: absolute; top: 24px; left: 16px; z-index: 5; }
+.wx-reel-count { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.4); font-size: 12px; font-weight: 700; color: rgba(255,255,255,.9); backdrop-filter: blur(6px); }
+.wx-reel-controls { position: absolute; top: 22px; right: 14px; z-index: 5; display: flex; gap: 8px; }
+.wx-reel-controls button { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: rgba(0,0,0,.45); color: #fff; backdrop-filter: blur(6px); cursor: pointer; transition: background .2s, transform .2s; }
+.wx-reel-controls button:hover { background: rgba(0,0,0,.65); transform: scale(1.06); }
+.wx-reel-dots { position: absolute; bottom: 16px; left: 0; right: 0; z-index: 5; display: flex; justify-content: center; gap: 8px; }
+.wx-reel-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: rgba(255,255,255,.45); cursor: pointer; transition: width .3s, background .3s; }
+.wx-reel-dots button.on { width: 22px; background: var(--c1); }
+.wx-reel-held { position: absolute; left: 50%; top: 50%; z-index: 6; display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 999px; background: rgba(0,0,0,.45); color: #fff; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .wx-reel-slide.on { animation-name: wx-fx-fade !important; animation-duration: .4s !important; }
+  .wx-reel-photo, .wx-reel-caption-text, .wx-reel-fan img { animation: none !important; }
+  .wx-reel-in { animation: none !important; opacity: 1 !important; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .wx-p, .wx-bob, .wx-shake, .wx-tick, .wx-fade, .wx-skel, .wx-burst, .wx-glow-ring, .wx-beat, .wx-eq i,
@@ -1151,6 +1217,393 @@ function Lightbox({ src, onClose }) {
   );
 }
 
+// ---------- memory reel: a slideshow made just for this wish ----------
+//
+// Two or more photos become a short film. The wish itself seeds the
+// choreography (transition order, pan & zoom, captions, floating
+// glyphs), so no two wishes play the same way, yet the same wish
+// replays identically.
+
+const REEL_FX = ["iris", "slide", "flip", "drop", "zoom", "wipe", "shutter", "fade"];
+const REEL_FX_CALM = ["fade", "iris", "shutter", "zoom"];
+const REEL_CAPTIONS = [
+  "Remember this one?",
+  "Still smiling at this",
+  "A moment worth keeping",
+  "Pure joy, right here",
+  "This one's my favourite",
+  "Look at that smile",
+  "Made for you",
+  "Never forget this day",
+];
+const REEL_CAPTIONS_CALM = [
+  "Forever in our hearts",
+  "A gentle memory",
+  "Always remembered",
+  "With love, always",
+  "Some moments stay",
+  "Held close, forever",
+];
+const REEL_SLIDE_MS = 5200;
+const REEL_END = "end";
+
+const hashString = (text) => {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+};
+
+// mulberry32: tiny, deterministic PRNG.
+const seededRandom = (seed) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const shuffled = (list, rand) => {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+};
+
+function planReel(photos, theme, seedText, reduced) {
+  const rand = seededRandom(hashString(seedText));
+  const fx = reduced ? ["fade"] : shuffled(theme.calm ? REEL_FX_CALM : REEL_FX, rand);
+  const captions = shuffled(theme.calm ? REEL_CAPTIONS_CALM : REEL_CAPTIONS, rand);
+  const glyphs = theme.glyphs?.length ? theme.glyphs : ["✨"];
+
+  return photos.map((item, i) => {
+    const zoomIn = rand() > 0.45;
+    const big = 1.14 + rand() * 0.08;
+    const dx = (rand() - 0.5) * 7;
+    const dy = (rand() - 0.5) * 5;
+    return {
+      item,
+      fx: fx[i % fx.length],
+      caption: captions[i % captions.length],
+      tilt: ((rand() - 0.5) * 14).toFixed(1),
+      vars: {
+        "--ks0": zoomIn ? 1.02 : big,
+        "--ks1": zoomIn ? big : 1.02,
+        "--kx0": `${-dx}%`,
+        "--ky0": `${-dy}%`,
+        "--kx1": `${dx}%`,
+        "--ky1": `${dy}%`,
+        "--dur": `${REEL_SLIDE_MS + 900}ms`,
+      },
+      floaters: Array.from({ length: 3 }, (_, k) => ({
+        glyph: glyphs[Math.floor(rand() * glyphs.length)],
+        left: `${8 + rand() * 84}%`,
+        delay: `${0.5 + k * 0.7 + rand() * 0.4}s`,
+        size: `${18 + rand() * 14}px`,
+      })),
+    };
+  });
+}
+
+function ReelImage({ item, onFail, onReady }) {
+  const candidates = useMemo(() => getImageCandidates(item), [item]);
+  const [index, setIndex] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const src = candidates[index];
+
+  useEffect(() => {
+    if (index >= candidates.length) onFail();
+  }, [index, candidates.length, onFail]);
+
+  if (!src) return null;
+
+  return (
+    <>
+      <img src={src} alt="" aria-hidden="true" referrerPolicy="no-referrer" className="wx-reel-bg" />
+      {!loaded && <span className="wx-skel absolute inset-0" />}
+      <img
+        key={src}
+        src={src}
+        alt={item.name || "Special memory"}
+        referrerPolicy="no-referrer"
+        draggable={false}
+        onLoad={() => {
+          setLoaded(true);
+          onReady(src);
+        }}
+        onError={() => {
+          setLoaded(false);
+          setIndex((i) => i + 1);
+        }}
+        className={`wx-reel-photo ${loaded ? "" : "opacity-0"}`}
+      />
+    </>
+  );
+}
+
+function MemoryReel({ photos, theme, seedText, recipientName, reduced }) {
+  const plan = useMemo(
+    () => planReel(photos, theme, seedText, reduced),
+    [photos, theme, seedText, reduced]
+  );
+  const [failed, setFailed] = useState(() => new Set());
+  const [sources, setSources] = useState({});
+  const order = useMemo(
+    () => [...plan.map((_, i) => i).filter((i) => !failed.has(i)), REEL_END],
+    [plan, failed]
+  );
+
+  const [pos, setPos] = useState(0);
+  const [prev, setPrev] = useState(null);
+  const [turn, setTurn] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [pageVisible, setPageVisible] = useState(() => !document.hidden);
+  const [cinema, setCinema] = useState(false);
+  const rootRef = useRef(null);
+  const holdRef = useRef(null);
+
+  const at = Math.min(pos, order.length - 1);
+  const current = order[at];
+  const running = inView && pageVisible && !paused && !held;
+
+  const go = useCallback(
+    (delta) => {
+      setPrev(current);
+      setTurn((t) => t + 1);
+      setPos((p) => (Math.min(p, order.length - 1) + delta + order.length) % order.length);
+    },
+    [current, order.length]
+  );
+
+  const goTo = (n) => {
+    if (n === at) return;
+    setPrev(current);
+    setTurn((t) => t + 1);
+    setPos(n);
+  };
+
+  const markFailed = useCallback((i) => {
+    setFailed((set) => (set.has(i) ? set : new Set(set).add(i)));
+  }, []);
+  const markReady = useCallback((i, src) => {
+    setSources((s) => (s[i] === src ? s : { ...s, [i]: src }));
+  }, []);
+
+  useEffect(() => {
+    const node = rootRef.current;
+    if (!node || !("IntersectionObserver" in window)) {
+      setInView(true);
+      return undefined;
+    }
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
+      threshold: 0.45,
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const onVisibility = () => setPageVisible(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  useEffect(() => {
+    if (!cinema) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event) => {
+      if (event.key === "Escape") setCinema(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [cinema]);
+
+  useEffect(() => () => clearTimeout(holdRef.current), []);
+
+  // Tap the left third to go back, elsewhere to go on; press and hold to pause.
+  const onPointerDown = (event) => {
+    if (event.target.closest("button")) return;
+    clearTimeout(holdRef.current);
+    holdRef.current = setTimeout(() => {
+      holdRef.current = null;
+      setHeld(true);
+    }, 220);
+  };
+  const onPointerUp = (event) => {
+    if (event.target.closest("button")) return;
+    if (holdRef.current) {
+      clearTimeout(holdRef.current);
+      holdRef.current = null;
+      const box = rootRef.current.getBoundingClientRect();
+      go(event.clientX - box.left < box.width * 0.3 ? -1 : 1);
+    }
+    setHeld(false);
+  };
+  const onPointerCancel = () => {
+    clearTimeout(holdRef.current);
+    holdRef.current = null;
+    setHeld(false);
+  };
+
+  const onKeyDown = (event) => {
+    if (event.key === "ArrowRight") go(1);
+    else if (event.key === "ArrowLeft") go(-1);
+    else if (event.key === " " && event.target === event.currentTarget) {
+      event.preventDefault();
+      setPaused((p) => !p);
+    }
+  };
+
+  const photoCount = order.length - 1;
+  const slideNumber = current === REEL_END ? photoCount : at + 1;
+  const stateOf = (key) => (key === current ? "on" : key === prev ? "prev" : "");
+  const endPhotos = plan.filter((_, i) => !failed.has(i) && sources[i]);
+
+  return (
+    <div
+      ref={rootRef}
+      role="region"
+      aria-roledescription="slideshow"
+      aria-label={`A slideshow of ${photoCount} memories`}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      onPointerLeave={onPointerCancel}
+      onContextMenu={(event) => event.preventDefault()}
+      data-nospark
+      className={`wx-reel ${cinema ? "wx-reel-cinema" : ""} ${reduced ? "wx-reel-still" : ""}`}
+    >
+      {plan.map((slide, i) =>
+        failed.has(i) ? null : (
+          <figure
+            key={i}
+            className={`wx-reel-slide fx-${slide.fx} ${stateOf(i)}`}
+            style={{ ...slide.vars, "--tilt": `${slide.tilt}deg` }}
+            aria-hidden={i !== current}
+          >
+            <ReelImage
+              item={slide.item}
+              onFail={() => markFailed(i)}
+              onReady={(src) => markReady(i, src)}
+            />
+            {i === current && !reduced && (
+              <span key={turn} aria-hidden="true">
+                {slide.floaters.map((f, k) => (
+                  <span
+                    key={k}
+                    className="wx-reel-floater"
+                    style={{ left: f.left, animationDelay: f.delay, fontSize: f.size }}
+                  >
+                    {f.glyph}
+                  </span>
+                ))}
+              </span>
+            )}
+            <figcaption className="wx-reel-caption">
+              <span key={i === current ? turn : "idle"} className="wx-hand wx-reel-caption-text">
+                {slide.caption}
+              </span>
+            </figcaption>
+          </figure>
+        )
+      )}
+
+      {/* Finale: the memories, fanned out like prints on a table */}
+      <div className={`wx-reel-slide wx-reel-end fx-zoom ${stateOf(REEL_END)}`} aria-hidden={current !== REEL_END}>
+        <div className="wx-reel-fan" key={current === REEL_END ? turn : "idle"}>
+          {endPhotos.slice(0, 5).map((slide, k, list) => (
+            <img
+              key={k}
+              src={sources[plan.indexOf(slide)]}
+              alt=""
+              referrerPolicy="no-referrer"
+              style={{
+                "--r": `${(k - (list.length - 1) / 2) * 9}deg`,
+                "--x": `${(k - (list.length - 1) / 2) * 34}%`,
+                animationDelay: `${0.25 + k * 0.12}s`,
+              }}
+            />
+          ))}
+        </div>
+        <p className="wx-reel-end-emoji">{theme.emoji}</p>
+        <p className="wx-display wx-reel-end-title">
+          {theme.calm ? "Always in our hearts" : "Here’s to many more moments"}
+        </p>
+        <p className="wx-reel-end-name wx-grad">{recipientName}</p>
+      </div>
+
+      {/* Progress, story-style */}
+      <div className="wx-reel-bars" aria-hidden="true">
+        {order.map((key, i) => (
+          <span key={key} className="wx-reel-bar">
+            {i < at && <i style={{ transform: "none" }} />}
+            {i === at && (
+              <i
+                key={turn}
+                className="wx-reel-fill"
+                style={{
+                  animationDuration: `${key === REEL_END ? REEL_SLIDE_MS + 1500 : REEL_SLIDE_MS}ms`,
+                  animationPlayState: running ? "running" : "paused",
+                }}
+                onAnimationEnd={() => go(1)}
+              />
+            )}
+          </span>
+        ))}
+      </div>
+
+      <div className="wx-reel-top">
+        <span className="wx-reel-count">
+          {current === REEL_END ? "♥" : `${slideNumber} / ${photoCount}`}
+        </span>
+      </div>
+
+      <div className="wx-reel-controls">
+        <button
+          type="button"
+          onClick={() => setPaused((p) => !p)}
+          aria-label={paused ? "Play slideshow" : "Pause slideshow"}
+        >
+          {paused ? <Play size={16} fill="currentColor" /> : <Pause size={16} fill="currentColor" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setCinema((c) => !c)}
+          aria-label={cinema ? "Exit full screen" : "Watch full screen"}
+        >
+          {cinema ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+        </button>
+      </div>
+
+      <div className="wx-reel-dots">
+        {order.map((key, i) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => goTo(i)}
+            aria-label={key === REEL_END ? "Go to the ending" : `Go to memory ${i + 1}`}
+            aria-current={i === at}
+            className={i === at ? "on" : ""}
+          />
+        ))}
+      </div>
+
+      {held && <span className="wx-reel-held" aria-hidden="true"><Pause size={26} fill="currentColor" /></span>}
+    </div>
+  );
+}
+
 // ---------- message, typed out like a letter ----------
 
 function Typewriter({ text, startDelay = 0, reduced }) {
@@ -1504,14 +1957,36 @@ function PublishedWish({ wish, theme }) {
   const musicRef = useRef(null);
   const [spawn, sparkLayer] = useSparks(theme, reduced);
 
-  const media = Array.isArray(wish.media) ? wish.media : [];
+  const media = useMemo(() => (Array.isArray(wish.media) ? wish.media : []), [wish.media]);
+  const isVideoItem = (item) => item.resourceType === "video" || item.mimeType?.startsWith("video/");
+  const photos = useMemo(() => media.filter((item) => !isVideoItem(item)), [media]);
+  // Two or more photos play as a slideshow; videos stay as cards below it.
+  const showReel = photos.length >= 2;
+  const cards = showReel ? media.filter(isVideoItem) : media;
+  const reelSeed = `${wish.recipientName}|${wish.scheduledAt}|${photos.map((p) => p.url).join("|")}`;
   // The donor's chosen tune, or the occasion's default; null = no music.
   const mood = resolveWishMood(wish.wishMusic, wish.occasionType);
   const closeLightbox = useCallback(() => setLightboxSrc(null), []);
 
+  // The donor's own song: served by the API, with Drive as a second
+  // source. If neither plays, the player falls back to the occasion tune.
+  const songSources = useMemo(() => {
+    const song = wish.wishAudio;
+    if (!song?.url) return null;
+    const list = [/^https?:/.test(song.url) ? song.url : `${API_BASE_URL}${song.url}`];
+    if (song.driveFileId) {
+      list.push(`https://drive.usercontent.google.com/download?id=${encodeURIComponent(song.driveFileId)}&export=download`);
+    }
+    return list;
+  }, [wish.wishAudio]);
+
   const getMusic = () => {
     if (!mood) return null;
-    if (!musicRef.current) musicRef.current = createWishMusic(mood);
+    if (!musicRef.current) {
+      musicRef.current = songSources
+        ? createSongPlayer(songSources, defaultMoodFor(wish.occasionType))
+        : createWishMusic(mood);
+    }
     return musicRef.current;
   };
 
@@ -1745,29 +2220,46 @@ function PublishedWish({ wish, theme }) {
                   <ImageIcon size={26} />
                 </div>
                 <h2 className="wx-display mt-4 text-2xl font-extrabold text-white sm:text-3xl">
-                  Special memories
+                  {showReel ? "A little film of your memories" : "Special memories"}
                 </h2>
                 <p className="mt-2 text-sm text-white/55">
-                  {media.length} {media.length === 1 ? "moment" : "moments"}{" "}
-                  captured just for you.
+                  {showReel
+                    ? "Tap to skip ahead · press and hold to pause"
+                    : `${media.length} ${media.length === 1 ? "moment" : "moments"} captured just for you.`}
                 </p>
               </div>
 
-              <div
-                className={`grid gap-8 sm:gap-10 ${
-                  media.length === 1 ? "mx-auto max-w-2xl" : "sm:grid-cols-2"
-                }`}
-              >
-                {media.map((item, index) => (
-                  <MediaCard
-                    key={item._id || item.driveFileId || index}
-                    item={item}
-                    index={index}
-                    onOpen={setLightboxSrc}
-                    onPlayVideo={pauseForVideo}
+              {showReel && (
+                // No transform on this wrapper: it would trap the reel's
+                // full-screen (position: fixed) mode inside it.
+                <div className="wx-reel-in" style={delay(bodyAt + 0.6)}>
+                  <MemoryReel
+                    photos={photos}
+                    theme={theme}
+                    seedText={reelSeed}
+                    recipientName={wish.recipientName}
+                    reduced={reduced}
                   />
-                ))}
-              </div>
+                </div>
+              )}
+
+              {cards.length > 0 && (
+                <div
+                  className={`grid gap-8 sm:gap-10 ${showReel ? "mt-14" : ""} ${
+                    cards.length === 1 ? "mx-auto max-w-2xl" : "sm:grid-cols-2"
+                  }`}
+                >
+                  {cards.map((item, index) => (
+                    <MediaCard
+                      key={item._id || item.driveFileId || index}
+                      item={item}
+                      index={index}
+                      onOpen={setLightboxSrc}
+                      onPlayVideo={pauseForVideo}
+                    />
+                  ))}
+                </div>
+              )}
             </section>
           )}
 

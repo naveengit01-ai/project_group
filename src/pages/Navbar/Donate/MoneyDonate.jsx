@@ -1,6 +1,13 @@
 import { BASE_URL } from "../../../api";
 import { isNativeApp } from "../../../lib/native";
-import { WISH_MUSIC_OPTIONS, createWishMusic, defaultMoodFor } from "../../../lib/wishMusic";
+import {
+  WISH_MUSIC_OPTIONS,
+  MAX_SONG_SIZE,
+  createSongPlayer,
+  createWishMusic,
+  defaultMoodFor,
+  normalizeSongFile,
+} from "../../../lib/wishMusic";
 import { registerPlugin } from "@capacitor/core";
 
 // Native Razorpay checkout in the Android app (android/.../RazorpayPlugin.java).
@@ -345,6 +352,11 @@ export default function MoneyDonate() {
 
   const [files, setFiles] = useState([]);
   const [previews, setPreviews] = useState([]);
+  // The donor's own song for the wishes page (uploaded after payment).
+  const [songFile, setSongFile] = useState(null);
+  const songInputRef = useRef(null);
+  const songUrl = useMemo(() => (songFile ? URL.createObjectURL(songFile) : ""), [songFile]);
+  useEffect(() => () => songUrl && URL.revokeObjectURL(songUrl), [songUrl]);
   const [dragging, setDragging] = useState(false);
 
   const [razorpayKey, setRazorpayKey] = useState("");
@@ -476,17 +488,58 @@ export default function MoneyDonate() {
 
   useEffect(() => stopMusicPreview, [stopMusicPreview]);
 
+  const previewMusic = (id, music, seconds = 8) => {
+    if (!music) return;
+    music.start();
+    musicPreviewRef.current = { music, timer: setTimeout(stopMusicPreview, seconds * 1000) };
+    setPreviewingMusic(id);
+  };
+
   const chooseWishMusic = (id) => {
+    if (id === "custom") {
+      // Re-selecting the uploaded song previews it.
+      stopMusicPreview();
+      if (songUrl) previewMusic("custom", createSongPlayer(songUrl, defaultMoodFor(form.occasionType)), 15);
+      if (form.wishMusic !== "custom") setFieldValue("wishMusic", "custom");
+      return;
+    }
+
     if (form.wishMusic !== id) setFieldValue("wishMusic", id);
     stopMusicPreview();
     if (id === "none") return;
-
-    const music = createWishMusic(id === "auto" ? defaultMoodFor(form.occasionType) : id);
-    if (!music) return;
-    music.start();
-    musicPreviewRef.current = { music, timer: setTimeout(stopMusicPreview, 8000) };
-    setPreviewingMusic(id);
+    previewMusic(id, createWishMusic(id === "auto" ? defaultMoodFor(form.occasionType) : id));
   };
+
+  const handleSongFile = (event) => {
+    const picked = event.target.files?.[0];
+    event.target.value = "";
+    if (!picked || paidDonationId || busy || uploadingMedia) return;
+
+    const song = normalizeSongFile(picked);
+    if (!song) {
+      setError(`${picked.name} isn't a supported song. Choose an MP3, M4A, AAC, OGG, WAV or WEBM file.`);
+      return;
+    }
+    if (song.size > MAX_SONG_SIZE) {
+      setError(`${picked.name} is larger than 15 MB. Please choose a shorter or smaller song.`);
+      return;
+    }
+
+    setError("");
+    stopMusicPreview();
+    setSongFile(song);
+    setFieldValue("wishMusic", "custom");
+  };
+
+  const removeSong = () => {
+    if (paidDonationId || busy || uploadingMedia) return;
+    stopMusicPreview();
+    setSongFile(null);
+    if (form.wishMusic === "custom") setFieldValue("wishMusic", "auto");
+  };
+
+  // Only upload the song if it's still the chosen music.
+  const songToUpload = form.wishMusic === "custom" ? songFile : null;
 
   const setFieldValue = (name, value) => {
     setForm((previous) => ({
@@ -772,7 +825,7 @@ export default function MoneyDonate() {
   // --------------------------------------------------
 
   const uploadPaidMedia = async (donationId, token) => {
-    if (!files.length) {
+    if (!files.length && !songToUpload) {
       setSuccess(
         "Payment successful! Your donation request is saved and awaiting review."
       );
@@ -788,6 +841,7 @@ export default function MoneyDonate() {
       files.forEach((file) => {
         payload.append("media", file);
       });
+      if (songToUpload) payload.append("music", songToUpload);
 
       const data = await apiRequest(
         `/api/occasion-donations/${donationId}/upload-media`,
@@ -833,7 +887,7 @@ export default function MoneyDonate() {
       return;
     }
 
-    if (!files.length) {
+    if (!files.length && !songToUpload) {
       setError("Please select the media files before retrying.");
       return;
     }
@@ -858,6 +912,7 @@ export default function MoneyDonate() {
     stopMusicPreview();
     setForm(INITIAL_FORM);
     setFiles([]);
+    setSongFile(null);
     refreshPreviews([]);
 
     setPendingDonationId(null);
@@ -1662,12 +1717,67 @@ export default function MoneyDonate() {
                       </button>
                     ))}
                   </div>
+
+                  <input
+                    ref={songInputRef}
+                    type="file"
+                    accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.weba"
+                    onChange={handleSongFile}
+                    disabled={locked}
+                    className="md-file"
+                  />
+
+                  {songFile ? (
+                    <div className={`md-song ${form.wishMusic === "custom" ? "active" : ""}`}>
+                      <button
+                        type="button"
+                        className="md-song-main"
+                        disabled={locked}
+                        aria-pressed={form.wishMusic === "custom"}
+                        onClick={() => chooseWishMusic("custom")}
+                      >
+                        <span className="md-song-icon">
+                          <Music size={16} />
+                        </span>
+                        <span className="md-song-text">
+                          <span className="md-song-name">{songFile.name}</span>
+                          <span className="md-mini-text">
+                            Your song · {formatBytes(songFile.size)}
+                            {previewingMusic === "custom" ? " · playing ♪" : " · tap to preview"}
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={removeSong}
+                        disabled={locked}
+                        aria-label={`Remove ${songFile.name}`}
+                        className="md-song-x"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="md-song-add"
+                      disabled={locked}
+                      onClick={() => songInputRef.current?.click()}
+                    >
+                      <Upload size={15} />
+                      Upload your own song from this device
+                      <span className="md-mini-text">MP3, M4A, AAC, OGG, WAV · up to 15 MB</span>
+                    </button>
+                  )}
+
                   <p className="md-music-note">
                     {form.wishMusic === "none"
                       ? "The wishes page will open without music."
-                      : form.wishMusic === "auto"
-                        ? "If you skip this, a tune that suits the occasion plays when they open your wish."
-                        : "This tune plays softly when they open your wish. They can mute it anytime."}
+                      : form.wishMusic === "custom"
+                        ? "Your song plays when they open your wish. If it can't play on their device, the occasion's tune plays instead."
+                        : form.wishMusic === "auto"
+                          ? "If you skip this, a tune that suits the occasion plays when they open your wish."
+                          : "This tune plays softly when they open your wish. They can mute it anytime."}
                     {previewingMusic && (
                       <button type="button" className="md-music-stop" onClick={stopMusicPreview}>
                         Stop preview
@@ -1852,6 +1962,12 @@ export default function MoneyDonate() {
                       ["Date", form.occasionDate ? prettyDate(form.occasionDate) : "Not selected"],
                       ["Delivery", form.scheduledWishTime ? `${form.scheduledWishTime} IST` : "Not selected"],
                       ["Media", `${files.length} file${files.length === 1 ? "" : "s"}`],
+                      [
+                        "Music",
+                        form.wishMusic === "custom" && songFile
+                          ? "Your song"
+                          : WISH_MUSIC_OPTIONS.find((o) => o.id === form.wishMusic)?.label || "Match the occasion",
+                      ],
                     ].map(([label, value]) => (
                       <div key={label}>
                         <dt>{label}</dt>
@@ -2093,6 +2209,18 @@ const CSS = `
 .md-chip-sep{width:1px;height:20px;background:#222222;margin:0 4px}
 .md-chip-static{padding:5px 11px;border-radius:99px;font-size:11px;font-weight:700;color:#d4d4d4;background:#1a1a1a;border:1px solid #262626}
 .md-music-note{margin-top:10px;font-size:12px;line-height:1.6;color:#737373}
+.md-song-add{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;padding:12px 14px;border:1px dashed rgba(74,222,128,.45);border-radius:14px;background:rgba(74,222,128,.06);color:#d4d4d4;font-size:13px;font-weight:600;cursor:pointer;text-align:left;transition:background .2s,border-color .2s}
+.md-song-add:hover:not(:disabled){background:rgba(74,222,128,.12);border-color:#4ade80}
+.md-song-add .md-mini-text{flex-basis:100%;margin-left:23px}
+.md-song-add:disabled{opacity:.5;cursor:not-allowed}
+.md-song{margin-top:12px;display:flex;align-items:center;gap:6px;padding:6px;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:rgba(255,255,255,.03)}
+.md-song.active{border-color:#4ade80;background:rgba(74,222,128,.08)}
+.md-song-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:6px;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.md-song-icon{flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:10px;background:rgba(74,222,128,.15);color:#4ade80}
+.md-song-text{min-width:0;display:flex;flex-direction:column;gap:2px}
+.md-song-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;font-weight:700;color:#f5f5f5}
+.md-song-x{flex:none;display:flex;align-items:center;justify-content:center;width:34px;height:34px;border:0;border-radius:10px;background:rgba(248,113,113,.12);color:#f87171;cursor:pointer}
+.md-song-x:disabled,.md-song-main:disabled{opacity:.5;cursor:not-allowed}
 .md-music-stop{margin-left:8px;padding:0;border:0;background:none;font-size:12px;font-weight:700;color:#4ade80;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .md-ideas{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .md-ideas-label{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#4ade80}
